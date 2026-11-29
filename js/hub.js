@@ -2,7 +2,7 @@
 import { h, s, icon, haptic, toast, fmtNum } from './ui.js';
 import { GAMES } from './registry.js';
 import { store } from './store.js';
-import { rotation, overdue, streak, weeklySeries, weekDelta, daysUntil, sessionsInWeek, weekStart } from './weekly.js';
+import { ROTATION_IDS, rotation, overdue, streak, weeklySeries, weekDelta, daysUntil, sessionsInWeek, weekStart } from './weekly.js';
 import { gameArt } from './art.js';
 
 export function mountHub(root, ctx) {
@@ -14,11 +14,7 @@ export function mountHub(root, ctx) {
   const dueText = (x) => (x.never ? 'Not played yet' : `Not played in ${x.days} days`);
   const checkedInThisWeek = store.checkins().some((c) => c.t >= rot.weekStart);
   // Open on the most overdue game, else the first one not yet played this week.
-  let focus = due.length ? GAMES.findIndex((g) => g.id === due[0].id) : Math.max(0, GAMES.findIndex((g) => rot.counts[g.id] === 0));
-  if (rot.complete) {
-    // land on the game played least this week
-    focus = GAMES.reduce((best, g, i) => (rot.counts[g.id] < rot.counts[GAMES[best].id] ? i : best), 0);
-  }
+  let focus = 0; // Feature the main card campaign; all games remain accessible.
   let raf = 0;
   let step = 1;
 
@@ -34,7 +30,7 @@ export function mountHub(root, ctx) {
   const left = daysUntil(rot.nextWeek, now);
   const rotationLabel = rot.complete
     ? 'Rotation complete'
-    : `${rot.playedCount} of ${GAMES.length} played this week`;
+    : `${rot.playedCount} of ${ROTATION_IDS.length} rotation games played this week`;
   const top = h(
     'header',
     { class: 'hub-top' },
@@ -44,7 +40,7 @@ export function mountHub(root, ctx) {
       h(
         'div',
         { class: 'rot-segs' },
-        GAMES.map((g) =>
+        GAMES.filter(g=>ROTATION_IDS.includes(g.id)).map((g) =>
           h('span', {
             class: 'rot-seg' + (rot.counts[g.id] > 0 ? ' done' : ''),
             style: { '--a': g.accent },
@@ -136,13 +132,14 @@ export function mountHub(root, ctx) {
   const names = due.map((x) => GAMES.find((g) => g.id === x.id).name);
   const warn = due.length
     ? h('p', { class: 'hub-warn', role: 'status' }, icon('alert', 16),
-        h('span', null, names.length === GAMES.length
+        h('span', null, names.length === ROTATION_IDS.length
           ? 'Welcome back. Every game is due a turn, so start with any of them.'
           : names.length === 1
           ? `${names[0]} hasn't been played in a week or more.`
           : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} haven't been played in a week or more.`))
     : null;
-  const el = h('div', { class: 'screen hub' + (warn ? ' has-warn' : '') }, backdrop, top, warn, stage, infoEl, dock);
+  const library = h('select', {class:'library-select', 'aria-label':'Choose any game', onchange:e=>{focus=Number(e.target.value);scrollTo(focus,'auto');render();}}, GAMES.map((g,i)=>h('option',{value:i},g.name)));
+  const el = h('div', { class: 'screen hub' + (warn ? ' has-warn' : '') }, backdrop, top, library, warn, stage, infoEl, dock);
   root.append(el);
 
   // ---- behavior ----
@@ -169,6 +166,7 @@ export function mountHub(root, ctx) {
   }
   function render() {
     const g = GAMES[focus];
+    library.value = String(focus);
     info.name.textContent = g.name;
     info.blurb.textContent = g.blurb;
     info.trains.textContent = 'Exercises: ' + g.trains.join(', ');

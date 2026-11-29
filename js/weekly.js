@@ -1,5 +1,6 @@
 // Weekly rotation rules and week-over-week statistics. Pure functions, no DOM.
-export const GAME_IDS = ['blockfit', 'cafe', 'survivor', 'estate', 'dungeon'];
+export const ROTATION_IDS = ['blockfit', 'cafe', 'survivor', 'estate', 'dungeon'];
+export const GAME_IDS = [...ROTATION_IDS, 'relics', 'conquest', 'classic', 'cup', 'memory'];
 // A game counts as overdue (and gets a gentle warning) after this many days without a counted session.
 export const OVERDUE_DAYS = 7;
 // A session counts toward the week if it was completed, or lasted at least this long.
@@ -29,7 +30,7 @@ export function rotation(sessions, now) {
   const counts = {};
   for (const g of GAME_IDS) counts[g] = 0;
   for (const s of list) if (s.g in counts) counts[s.g]++;
-  const remaining = GAME_IDS.filter((g) => counts[g] === 0);
+  const remaining = ROTATION_IDS.filter((g) => counts[g] === 0);
   const complete = remaining.length === 0;
   return {
     weekStart: wk,
@@ -37,7 +38,7 @@ export function rotation(sessions, now) {
     counts,
     remaining,
     complete,
-    playedCount: GAME_IDS.length - remaining.length,
+    playedCount: ROTATION_IDS.length - remaining.length,
   };
 }
 
@@ -57,7 +58,7 @@ export function overdue(sessions, now) {
   if (!Number.isFinite(first)) return [];
   const last = lastPlayed(sessions);
   const out = [];
-  for (const g of GAME_IDS) {
+  for (const g of ROTATION_IDS) {
     const ref = last[g] ?? first;
     const days = Math.floor((now - ref) / DAY);
     if (days >= OVERDUE_DAYS) out.push({ id: g, days, never: last[g] === null });
@@ -67,7 +68,7 @@ export function overdue(sessions, now) {
 
 export function weekComplete(sessions, wk) {
   const list = sessionsInWeek(sessions, wk);
-  return GAME_IDS.every((g) => list.some((s) => s.g === g));
+  return ROTATION_IDS.every((g) => list.some((s) => s.g === g));
 }
 
 // Consecutive completed weeks. The current week counts once it is complete;

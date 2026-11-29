@@ -1,5 +1,7 @@
 // Logic tests for the pure parts of every game and the weekly rules.  Run: node tools/test.mjs
 import test from 'node:test';
+import { installStorage } from './storage-fixture.mjs';
+installStorage();
 import assert from 'node:assert/strict';
 
 import * as weekly from '../js/weekly.js';
@@ -630,7 +632,7 @@ test('Horde: firing keeps going and stays visible while an enemy is pressed agai
 });
 
 test('Horde: every holiday theme is complete and the date picks one', () => {
-  assert.equal(THEMES.length, 6);
+  assert.equal(THEMES.length, 7);
   for (const t of THEMES) {
     for (const k of ['hero', 'shot', 'gem', 'tagline']) assert.ok(t[k], t.id + ' ' + k);
     for (const k of Object.keys(sv.ENEMY)) assert.ok(t.enemies[k], t.id + ' enemy ' + k);
@@ -1174,3 +1176,19 @@ test('defaults are safe: battery saver on, nothing else surprising', () => {
   assert.equal(d.settings.saver, true);
   assert.equal(d.sessions.length, 0);
 });
+
+// New games and release invariants.
+import * as cc from '../js/games/cards-core.js';
+import * as co from '../js/games/conquest-core.js';
+import * as brain from '../js/games/brain-core.js';
+import { GAMES as library } from '../js/registry.js';
+test('all ten registered games load and preserve original game IDs', async()=>{assert.equal(library.length,10);assert.deepEqual(new Set(library.map(x=>x.id)),new Set(weekly.GAME_IDS));for(const g of library)assert.equal(typeof (await g.load()).mount,'function');});
+test('Relicbound deck, collection, progression and crafting are validated',()=>{const p=cc.profile();assert.equal(p.deck.length,20);assert.equal(cc.CARDS.length,32);assert.equal(cc.reward(p,2),null);let r=cc.reward(p,0);assert.equal(r.card,'wisp');assert.equal(p.unlocked,1);assert.equal(p.owned.wisp,1);assert.equal(cc.reward(p,0).card,null);assert.ok(cc.craft(p,'wisp'));assert.equal(p.owned.wisp,2);assert.ok(!cc.craft(p,'wisp'));const q=cc.profile({deck:['__proto__','wisp','wisp','wisp'],owned:{wisp:99},unlocked:999,gold:-5});assert.deepEqual(q.deck,['wisp','wisp']);assert.equal(q.unlocked,6);assert.equal(q.gold,0);});
+test('Relicbound turn rules: mana, summoning sickness, Charge, Taunt and simultaneous combat',()=>{const g=cc.battle(cc.STARTER,0,mulberry32(5));const [a,b]=g.sides;a.mana=10;a.hand=['wolf','rider','bolt'];assert.ok(cc.play(g,0,0));assert.ok(!cc.attack(g,0,a.board[0].uid,'hero'));assert.ok(cc.play(g,0,0));assert.ok(a.board[1].ready);b.board=[{id:'guard',uid:99,atk:1,hp:4,ready:true}];assert.ok(!cc.attack(g,0,a.board[1].uid,'hero'));assert.ok(cc.attack(g,0,a.board[1].uid,99));assert.equal(b.board[0].hp,1);assert.equal(a.board[1].hp,1);assert.ok(cc.play(g,0,0,'hero'));assert.equal(b.hp,17);assert.equal(a.mana,3);});
+test('Relicbound six CPU decks play legal finite turns with fatigue',()=>{for(let stage=0;stage<6;stage++){const g=cc.battle(cc.STARTER,stage,mulberry32(stage+1));let steps=0;while(g.winner===null&&steps++<1500){if(g.turn===0){cc.endTurn(g,0);}else cc.cpuStep(g,stage);}assert.notEqual(g.winner,null);assert.ok(steps<1500);assert.ok(g.sides.every(s=>s.board.length<=7&&s.mana>=0&&s.hand.length<=10));}});
+test('Dominion reinforcement, dice ties, capture, fortification and adjacency',()=>{const g=co.create(mulberry32(12));assert.deepEqual([0,1,2].map(p=>g.tiles.filter(x=>x.owner===p).length),[8,8,8]);g.tiles[0]={owner:0,troops:5};g.tiles[1]={owner:1,troops:1};g.tiles[6]={owner:0,troops:3};assert.ok(co.reinforce(g,0,0,g.reserve));assert.equal(g.phase,'attack');assert.equal(co.adjacent(5,6),false);assert.equal(co.adjacent(2,8),false);assert.equal(co.adjacent(0,6),true);assert.equal(co.assault(g,0,0,1,()=>.5).al,1);let rolls=[.99,.99,.99,0];assert.ok(co.assault(g,0,0,1,()=>rolls.shift()).conquered);assert.equal(g.tiles[1].owner,0);assert.ok(co.fortify(g,0,0,6,1));assert.ok(!co.fortify(g,0,0,6,1));assert.ok(co.next(g));});
+test('Dominion CPU turns terminate and maintain positive troops',()=>{const g=co.create(mulberry32(3));co.reinforce(g,0,g.tiles.findIndex(t=>t.owner===0),g.reserve);co.next(g);let i=0;while(g.turn!==0&&g.winner===null&&i++<500)co.cpu(g,mulberry32(i));assert.ok(i<500);assert.ok(g.tiles.every(t=>t.troops>0));});
+test('Orbit Cup all eight levels have a solution using the actual sliders',()=>{for(const l of brain.CUP_LEVELS){let solved=false;for(let a=15;a<=85&&!solved;a++)for(let p=120;p<=540;p+=5)if(brain.path(a,p,l).hit){solved=true;break;}assert.ok(solved,JSON.stringify(l));}});
+test('Mind Vault contains exactly two of every symbol',()=>{for(const n of [6,8,12]){const b=brain.pairs(n,mulberry32(n));assert.equal(b.length,n*2);for(let i=0;i<n;i++)assert.equal(b.filter(x=>x===i).length,2);}});
+test('Classic Blocks does not time out or trigger twists',()=>{const g=bf.createGame(5,true);g.elapsed=bf.TIME_LIMIT_MS+1;bf.tick(g,1);assert.ok(!g.over);g.level=2;g.pieces=100;bf.hardDrop(g);assert.equal(g.twist,null);});
+test('Blood Moon has extended duration but original Horde runs stay four minutes',()=>{assert.equal(sv.createRun(1).duration,240);assert.equal(sv.createRun(1,{duration:sv.LONG_RUN_SECONDS}).duration,480);});

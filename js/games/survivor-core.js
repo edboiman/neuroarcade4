@@ -3,6 +3,7 @@
 import { mulberry32, weighted } from './rng.js';
 
 export const RUN_SECONDS = 240;
+export const LONG_RUN_SECONDS = 480;
 export const HERO_R = 10;
 const MAX_ENEMIES = 150;
 const MAX_GEMS = 260;
@@ -58,12 +59,13 @@ const POINT_BLANK = 0.08;
 export const MANUAL_BONUS = 1.35; // aiming yourself is harder, so it hits harder
 export const REROLLS = 2;
 
-export function createRun(seed = 1, { manual = false } = {}) {
+export function createRun(seed = 1, { manual = false, duration = RUN_SECONDS } = {}) {
   const rnd = mulberry32(seed);
   return {
     seed,
     rnd,
     manual,
+    duration: duration === LONG_RUN_SECONDS ? LONG_RUN_SECONDS : RUN_SECONDS,
     rerolls: REROLLS,
     t: 0,
     over: false,
@@ -183,7 +185,7 @@ function spawnLogic(run, dt) {
     const p = edgePoint(run, 34);
     addEnemy(run, chooseKind(run), p.x, p.y);
   }
-  for (const at of [55, 105, 155, 200]) {
+  for (const at of (run.duration === LONG_RUN_SECONDS ? [55,105,155,200,260,320,380,440] : [55,105,155,200])) {
     if (run.t >= at && !run.waveDone[at]) {
       run.waveDone[at] = true;
       const n = 16 + Math.floor(at / 12);
@@ -195,7 +197,7 @@ function spawnLogic(run, dt) {
       run.events.push({ type: 'wave' });
     }
   }
-  for (const at of [95, 190]) {
+  for (const at of (run.duration === LONG_RUN_SECONDS ? [95,190,285,380,455] : [95,190])) {
     if (run.t >= at && !run.bossDone[at]) {
       run.bossDone[at] = true;
       const p = edgePoint(run, 60);
@@ -455,8 +457,8 @@ export function step(run, dt, input, aim) {
     run.over = true;
     run.reason = 'down';
     run.events.push({ type: 'lose' });
-  } else if (run.t >= RUN_SECONDS) {
-    run.t = RUN_SECONDS;
+  } else if (run.t >= run.duration) {
+    run.t = run.duration;
     run.over = true;
     run.reason = 'dawn';
     run.events.push({ type: 'win' });

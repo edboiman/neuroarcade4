@@ -1,5 +1,6 @@
 // Local-only storage. Everything lives in this browser's localStorage; nothing is ever sent anywhere.
 // All data read back (including imported files) is validated and clamped before use.
+import { collectible, copyLimit, profile as cardProfile, mergeSaves as mergeCardSaves } from './games/cards-core.js';
 import { GAME_IDS } from './weekly.js';
 
 const KEY = 'neuroarcade.v1';
@@ -9,6 +10,8 @@ const MAX_CHECKINS = 300;
 const MAX_SAVE_BYTES = 200000;
 const MAX_IMPORT_BYTES = 1500000;
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// Extra save keys that are not game IDs. relics_ext mirrors the Relicbound profile for rollback safety.
+const EXTRA_SAVES = ['relics_ext'];
 
 const num = (x, min, max, def) => {
   x = Number(x);
@@ -16,6 +19,36 @@ const num = (x, min, max, def) => {
 };
 const bool = (x, def) => (typeof x === 'boolean' ? x : def);
 const safeKey = (k) => typeof k === 'string' && /^[a-z0-9_.-]{1,32}$/.test(k) && !BAD_KEYS.has(k);
+
+const record = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function validCollection(raw) {
+  if (!record(raw) || ('v' in raw && raw.v !== 2) || !record(raw.owned) || !Array.isArray(raw.deck)) return false;
+  const normalized = cardProfile(raw);
+  if (raw.deck.length !== normalized.deck.length) return false;
+  for (const [id, n] of Object.entries(raw.owned)) {
+    if (!collectible(id) || !Number.isInteger(n) || n < 0 || n > copyLimit(id)) return false;
+  }
+  for (const k of ['gold', 'wins', 'unlocked']) if (!Number.isInteger(raw[k])) return false;
+  for (const k of ['gold', 'wins', 'unlocked', 'unlocked2', 'rev', 'losses', 'packs', 'opened', 'seed', 'power', 'duelSeq', 'claimed']) {
+    if (k in raw && raw[k] !== normalized[k]) return false;
+  }
+  for (const k of ['seen', 'foil']) {
+    if (k in raw && (!record(raw[k]) || Object.entries(raw[k]).some(([id, v]) => normalized[k][id] !== v))) return false;
+  }
+  return raw.duel == null || (record(raw.duel) && !!normalized.duel);
+}
+
+// Hold the origin-wide lock for the entire mounted card game, or one Settings restore/erase.
+export async function acquireProfileWriter() {
+  if (!globalThis.navigator?.locks) throw Error('This browser needs Web Locks to safely edit the collection.');
+  return new Promise((resolve, reject) => {
+    navigator.locks.request('neuroarcade.v1.profile-writer', { ifAvailable: true }, (lock) => {
+      if (!lock) { resolve(null); return; }
+      return new Promise((release) => resolve(release));
+    }).catch(reject);
+  });
+}
 
 export function defaults() {
   return {
@@ -109,6 +142,16 @@ function read(key) {
 let mem = sanitize(read(KEY));
 let persistFailed = false;
 const listeners = new Set();
+const gameMem = new Map();
+// Refresh existing windows after restores, erases and ordinary progress writes elsewhere.
+globalThis.window?.addEventListener('storage', ({ key }) => {
+  if (key === null || key === KEY) {
+    mem = sanitize(read(KEY));
+    for (const fn of listeners) fn();
+  }
+  if (key === null) gameMem.clear();
+  else if (key.startsWith(SAVE_PREFIX)) gameMem.delete(key.slice(SAVE_PREFIX.length));
+});
 
 function write() {
   try {
@@ -194,26 +237,33 @@ export const store = {
   },
   // Resumable game saves are kept apart from the main record.
   saveGame(id, obj) {
-    if (!safeKey(id)) return;
+    if (!safeKey(id)) return false;
     try {
       const txt = JSON.stringify(obj);
-      if (txt.length <= MAX_SAVE_BYTES) localStorage.setItem(SAVE_PREFIX + id, txt);
+      if (!txt || txt.length > MAX_SAVE_BYTES) return false;
+      gameMem.set(id, JSON.parse(txt));
+      localStorage.setItem(SAVE_PREFIX + id, txt);
+      gameMem.delete(id);
+      return true;
     } catch {
-      /* ignore */
+      persistFailed = true;
+      return false;
     }
   },
   loadGame(id) {
-    return safeKey(id) ? read(SAVE_PREFIX + id) : null;
+    return safeKey(id) ? (gameMem.get(id) ?? read(SAVE_PREFIX + id)) : null;
   },
   clearGame(id) {
-    try {
-      localStorage.removeItem(SAVE_PREFIX + id);
-    } catch {
-      /* ignore */
-    }
+    if (!safeKey(id)) return;
+    gameMem.delete(id);
+    try { localStorage.removeItem(SAVE_PREFIX + id); } catch { /* ignore */ }
   },
   exportText() {
-    return JSON.stringify({ app: 'neuro-arcade', format: 1, exported: new Date().toISOString(), data: mem }, null, 1);
+    return JSON.stringify({ app: 'neuro-arcade', format: 1, exported: new Date().toISOString(), data: mem, saves: { relics: this.relicsProfile() } }, null, 1);
+  },
+  // The Relicbound profile as the game sees it (main save merged with its rollback mirror), sanitized.
+  relicsProfile() {
+    return cardProfile(mergeCardSaves(this.loadGame('relics'), this.loadGame('relics_ext')));
   },
   importText(text) {
     if (typeof text !== 'string' || text.length > MAX_IMPORT_BYTES) return { ok: false, error: 'That file is too large to be a Neuro Arcade backup.' };
@@ -223,16 +273,60 @@ export const store = {
     } catch {
       return { ok: false, error: 'That file is not valid backup data.' };
     }
-    if (!parsed || parsed.app !== 'neuro-arcade' || !parsed.data) return { ok: false, error: 'That file is not a Neuro Arcade backup.' };
-    mem = sanitize(parsed.data);
-    write();
+    const bad = { ok: false, error: 'Unsupported or damaged backup. Your current progress was kept.' };
+    if (parsed?.app !== 'neuro-arcade' || parsed.format !== 1 || !record(parsed.data)) return bad;
+    const d = parsed.data;
+    if ((!Array.isArray(d.sessions) && d.v !== 1) || (d.v !== undefined && d.v !== 1)) return bad;
+    for (const k of ['sessions', 'checkins']) if (k in d && (!Array.isArray(d[k]) || !d[k].every(record))) return bad;
+    for (const k of ['settings', 'skills', 'prefs']) if (k in d && !record(d[k])) return bad;
+    if ('saves' in parsed && !record(parsed.saves)) return bad;
+    const next = sanitize(d);
+    const entries = [];
+    if (parsed.saves && 'relics' in parsed.saves) {
+      const raw = parsed.saves.relics;
+      if (!validCollection(raw)) return bad;
+      const p = cardProfile(raw);
+      if (raw.duel && !p.duel) return bad;
+      p.rev = Math.max(p.rev, this.relicsProfile().rev) + 1;
+      const txt = JSON.stringify(p);
+      if (txt.length > MAX_SAVE_BYTES) return bad;
+      entries.push([SAVE_PREFIX + 'relics', txt], [SAVE_PREFIX + 'relics_ext', txt]);
+    }
+    entries.push([KEY, JSON.stringify(next)]);
+    const previous = [];
+    try {
+      for (const [key, value] of entries) {
+        const old = localStorage.getItem(key);
+        localStorage.setItem(key, value);
+        previous.push([key, old]);
+      }
+    } catch {
+      persistFailed = true;
+      try {
+        for (const [key, old] of previous.reverse()) {
+          if (old === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, old);
+        }
+      } catch {
+        return { ok: false, error: 'Restore failed and storage prevented recovery. Keep your backup and retry after freeing space.' };
+      }
+      return { ok: false, error: 'Restore failed. Your previous progress was kept. Check available storage.' };
+    }
+    mem = next;
+    if (entries.length > 1) {
+      gameMem.delete('relics');
+      gameMem.delete('relics_ext');
+    }
+    persistFailed = false;
+    for (const fn of listeners) fn();
     return { ok: true, sessions: mem.sessions.length };
   },
   reset() {
     mem = defaults();
+    gameMem.clear();
     try {
       localStorage.removeItem(KEY);
-      for (const g of GAME_IDS) localStorage.removeItem(SAVE_PREFIX + g);
+      for (const g of [...GAME_IDS, ...EXTRA_SAVES]) localStorage.removeItem(SAVE_PREFIX + g);
     } catch {
       /* ignore */
     }

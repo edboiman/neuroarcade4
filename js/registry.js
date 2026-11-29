@@ -1,5 +1,6 @@
-// The five games. Game code is loaded on demand, so the home screen starts fast.
+// All games. Game code is loaded on demand, so the home screen starts fast.
 export const GAMES = [
+  { id: 'relics', name: 'Relicbound', tag: 'Collectible card RPG', blurb: 'Duel twelve rival mages across two acts, open relic packs, collect 103 cards and build a 20-card deck.', trains: ['Planning', 'Resource management', 'Strategy'], accent: '#e6b56d', accent2: '#a668e8', rgb: '230,181,109', load: () => import('./games/cards.js') },
   {
     id: 'blockfit',
     name: 'Block Fit',
@@ -64,6 +65,10 @@ export const GAMES = [
     rgb: '77,180,255',
     load: () => import('./games/dungeon.js'),
   },
+  { id: 'conquest', name: 'Dominion', tag: 'Territory conquest', blurb: 'Reinforce, roll dice, and conquer 24 regions against two CPU factions.', trains: ['Strategy', 'Probability', 'Planning'], accent: '#6ab8ff', accent2: '#e0ae63', rgb: '106,184,255', load: () => import('./games/conquest.js') },
+  { id: 'classic', name: 'Classic Blocks', tag: 'Falling-block arcade', blurb: 'Traditional endless falling-block play with no timer or rule twists.', trains: ['Spatial reasoning', 'Planning'], accent: '#67dfff', accent2: '#aa85ff', rgb: '103,223,255', load: () => import('./games/blockfit.js') },
+  { id: 'cup', name: 'Orbit Cup', tag: 'Physics puzzle', blurb: 'Adjust the angle and power to land a ball in a cup across eight stages.', trains: ['Spatial reasoning', 'Problem solving'], accent: '#73e9bf', accent2: '#338fcc', rgb: '115,233,191', load: () => import('./games/cup.js') },
+  { id: 'memory', name: 'Mind Vault', tag: 'Memory match', blurb: 'Match hidden symbols across three difficulty levels.', trains: ['Visual memory', 'Attention'], accent: '#d19bff', accent2: '#6d93ff', rgb: '209,155,255', load: () => import('./games/memory.js') },
 ];
 
 export const byId = (id) => GAMES.find((g) => g.id === id);

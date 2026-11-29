@@ -78,8 +78,9 @@ function spawn(g, forced) {
   }
 }
 
-export function createGame(seed = Date.now()) {
+export function createGame(seed = Date.now(), classic = false) {
   const g = {
+    classic,
     rng: mulberry32(seed >>> 0),
     board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)),
     bag: [],
@@ -118,8 +119,8 @@ export function stackHeight(board) {
 export function dropInterval(g) {
   let ms = Math.max(90, 850 * Math.pow(0.86, g.level - 1));
   const sh = stackHeight(g.board);
-  if (sh >= 17) ms *= 1.8;
-  else if (sh >= 14) ms *= 1.4;
+  if (!g.classic && sh >= 17) ms *= 1.8;
+  else if (!g.classic && sh >= 14) ms *= 1.4;
   return g.soft ? Math.min(ms, 45) : ms;
 }
 
@@ -135,7 +136,7 @@ function touch(g) {
 export function tick(g, dtMs) {
   if (g.over) return;
   g.elapsed += dtMs;
-  if (g.elapsed >= TIME_LIMIT_MS) {
+  if (!g.classic && g.elapsed >= TIME_LIMIT_MS) {
     g.elapsed = TIME_LIMIT_MS;
     g.over = true;
     g.reason = 'time';
@@ -262,7 +263,7 @@ function lock(g) {
       g.events.push({ type: 'twistEnd' });
       g.twist = null;
     }
-  } else if (g.level >= 2 && g.pieces >= g.nextTwistAt) {
+  } else if (!g.classic && g.level >= 2 && g.pieces >= g.nextTwistAt) {
     const pool = TWISTS.filter((t) => t !== g.lastTwist);
     const kind = pool[Math.floor(g.rng() * pool.length)];
     g.twist = { kind, left: 8 };

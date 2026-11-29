@@ -1,23 +1,30 @@
 // App shell: screen routing, game hosting, session recording, service worker registration.
-import { store } from './store.js';
+import { store, acquireProfileWriter } from './store.js';
 import { h, clear, modal, toast, icon, fmtNum } from './ui.js';
 import { GAMES, byId } from './registry.js';
-import { rotation, weekStart, weekComplete, shiftWeek, streak, GAME_IDS, MIN_SESSION_SEC, OVERDUE_DAYS, overdue } from './weekly.js';
+import { rotation, weekStart, weekComplete, shiftWeek, streak, ROTATION_IDS, MIN_SESSION_SEC, OVERDUE_DAYS, overdue } from './weekly.js';
 import * as audio from './audio.js';
 import { fpsFor, dprFor } from './loop.js';
 
 const app = document.getElementById('app');
 let current = null; // { destroy, pause?, onBack? }
 let screen = 'hub';
+let screenParams = null;
 let swReg = null;
 let updateWaiting = false;
 let gameRun = 0; // increments for each game mount so stale async work can be ignored
+// Set when a different release takes control of this page (e.g. Restart was pressed in another window).
+// Lazy modules would then come from the new release while this page still runs the old one, so the
+// next navigation reloads the whole app instead of mixing versions.
+let staleShell = false;
+let reloading = false;
 
 const ctxBase = {
   store,
   audio,
   nav: { go, back: () => history.back() },
-  updateReady: () => updateWaiting,
+  // Computed live: an update can finish installing before this page attached its listeners.
+  updateReady: () => updateWaiting || !!(swReg && swReg.waiting && navigator.serviceWorker.controller),
   applyUpdate,
   offlineStatus,
 };
@@ -29,6 +36,12 @@ function go(name, params) {
 }
 
 async function render(name, params) {
+  if (reloading) return;
+  if (staleShell) {
+    reloading = true;
+    location.reload();
+    return;
+  }
   if (current && current.destroy) {
     try {
       current.destroy();
@@ -40,6 +53,7 @@ async function render(name, params) {
   gameRun++;
   clear(app);
   screen = name;
+  screenParams = params || null;
   app.dataset.screen = name;
   applyBodyFlags();
   try {
@@ -66,8 +80,11 @@ async function render(name, params) {
         'div',
         { class: 'screen fatal' },
         h('h1', null, 'Something went wrong'),
-        h('p', null, 'This screen could not load. Go back and try again.'),
-        h('button', { class: 'btn primary', type: 'button', onclick: () => history.back() }, 'Back'),
+        h('p', null, 'This screen could not load. Go back and try again. If it keeps happening, reload the app; your progress is stored separately and is not affected.'),
+        h('div', { class: 'btn-row' },
+          h('button', { class: 'btn', type: 'button', onclick: () => history.back() }, 'Back'),
+          h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reload app'),
+        ),
       ),
     );
   }
@@ -83,7 +100,7 @@ window.addEventListener('popstate', (e) => {
   const st = e.state || { s: 'hub' };
   if (screen === 'game' && current && !current.exiting && current.onBack && current.onBack()) {
     // the game handled "back" itself (opened its pause menu); keep the user on the game
-    history.pushState({ s: 'game', p: st.p || null }, '');
+    history.pushState({ s: 'game', p: screenParams }, '');
     return;
   }
   render(st.s || 'hub', st.p);
@@ -102,6 +119,17 @@ async function enterGame(id) {
   if (run !== gameRun) return; // the user left while loading
   loading.remove();
 
+  let releaseWriter;
+  if (id === 'relics') {
+    let message = 'Relicbound is open in another window. Leave that game there, then try again.';
+    try { releaseWriter = await acquireProfileWriter(); }
+    catch (err) { message = err.message; }
+    if (run !== gameRun) { releaseWriter?.(); return; }
+    if (!releaseWriter) {
+      host.append(h('p', null, message), h('button', { class: 'btn', onclick: () => history.back() }, 'Back to games'));
+      return;
+    }
+  }
   const t0 = performance.now();
   let hiddenAt = 0;
   let hiddenTotal = 0;
@@ -135,11 +163,16 @@ async function enterGame(id) {
       showResults(g, result, d);
     },
   };
-  api = mod.mount(host, gameCtx);
+  try { api = mod.mount(host, gameCtx); }
+  catch (err) {
+    releaseWriter?.();
+    document.removeEventListener('visibilitychange', onVis);
+    throw err;
+  }
   current = {
     destroy() {
       document.removeEventListener('visibilitychange', onVis);
-      if (api && api.destroy) api.destroy();
+      try { api?.destroy?.(); } finally { releaseWriter?.(); }
     },
     onBack: () => (api && api.onBack ? api.onBack() : false),
   };
@@ -190,7 +223,7 @@ function showResults(g, result, durationSec) {
         ? h('p', { class: 'results-rot' },
             rot.complete
               ? 'Weekly rotation complete. Nice variety.'
-              : `Weekly rotation: ${rot.playedCount} of ${GAME_IDS.length} played. Still to try: ${needNames.join(', ')}.`)
+              : `Weekly rotation: ${rot.playedCount} of ${ROTATION_IDS.length} played. Still to try: ${needNames.join(', ')}.`)
         : null,
       stillDue.length ? h('p', { class: 'results-note' }, `Not played in ${OVERDUE_DAYS}+ days: ${stillDue.join(', ')}.`) : null,
       h('div', { class: 'results-actions' },
@@ -206,22 +239,33 @@ function showResults(g, result, durationSec) {
 async function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   try {
+    let controller = navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // First install also fires controllerchange; only a replacement of an existing worker is a new release.
+      const next = navigator.serviceWorker.controller;
+      if (controller && controller !== next) staleShell = true;
+      controller = next;
+    });
     swReg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-    await swReg.update().catch(() => {}); // look for a newer version on every start (no-op offline)
-    const watch = (reg) => {
-      if (reg.waiting && navigator.serviceWorker.controller) updateWaiting = true;
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        if (!nw) return;
-        nw.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            updateWaiting = true;
-            toast('An update is ready. Restart from Settings when you like.', 4000);
-          }
-        });
+    const announce = () => {
+      if (updateWaiting || !navigator.serviceWorker.controller) return;
+      updateWaiting = true;
+      toast('An update is ready. Restart from Settings when you like.', 4000);
+    };
+    const track = (nw) => {
+      if (!nw) return;
+      if (nw.state === 'installed') announce();
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed') announce();
       });
     };
+    const watch = (reg) => {
+      if (reg.waiting) announce();
+      track(reg.installing); // the browser may already be installing an update found during navigation
+      reg.addEventListener('updatefound', () => track(reg.installing));
+    };
     watch(swReg);
+    swReg.update().catch(() => {});
   } catch (err) {
     console.warn('Offline support unavailable', err);
   }
@@ -248,10 +292,9 @@ function applyUpdate() {
     location.reload();
     return;
   }
-  let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded) return;
-    reloaded = true;
+    if (reloading) return;
+    reloading = true;
     location.reload();
   });
   swReg.waiting.postMessage('SKIP_WAITING');
@@ -269,8 +312,8 @@ async function weeklyIntro() {
     await modal({
       title: 'Welcome to Neuro Arcade',
       body: h('div', { class: 'intro' },
-        h('p', null, 'Five short games, each exercising a different mental skill. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
-        h('p', null, `The weekly rotation: play each of the five games at least once every week. If a game goes ${OVERDUE_DAYS} days without a turn, the home screen will remind you. Varied practice is the point.`),
+        h('p', null, 'Ten games, including a collectible card campaign and brain puzzles. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
+        h('p', null, `The weekly rotation: play each of the five original rotation games at least once every week. If a game goes ${OVERDUE_DAYS} days without a turn, the home screen will remind you. Varied practice is the point.`),
         h('p', { class: 'fine' }, 'Games are engaging mental exercise, not a medical treatment. Research on transfer to everyday thinking is mixed, so use the Check-in to see what changes for you.'),
       ),
       actions: [{ label: 'Start the first week', value: true, kind: 'primary' }],
@@ -281,16 +324,16 @@ async function weeklyIntro() {
     const had = sessions.some((s) => s.t >= last && s.t < wk);
     const done = weekComplete(sessions, last);
     const st = streak(sessions, now);
-    const lastPlayed = GAME_IDS.filter((g) => sessions.some((s) => s.g === g && s.t >= last && s.t < wk && (s.c || s.d >= MIN_SESSION_SEC))).length;
+    const lastPlayed = ROTATION_IDS.filter((g) => sessions.some((s) => s.g === g && s.t >= last && s.t < wk && (s.c || s.d >= MIN_SESSION_SEC))).length;
     await modal({
       title: 'A new week begins',
       body: h('div', { class: 'intro' },
         h('p', null, !had
-          ? 'You did not play last week. This week, play all five games at least once.'
+          ? 'You did not play last week. This week, play all five rotation games at least once.'
           : done
-            ? `Last week you played all five games.${st > 0 ? ` That is a ${st}-week streak.` : ''}`
+            ? `Last week you played all five rotation games.${st > 0 ? ` That is a ${st}-week streak.` : ''}`
             : `Last week you played ${lastPlayed} of 5 games. Start this week with the ones you missed.`),
-        h('p', null, 'Play each game at least once to complete the rotation.'),
+        h('p', null, 'Play the five original rotation games at least once to complete the rotation. All others are optional.'),
       ),
       actions: [{ label: 'Start the week', value: true, kind: 'primary' }],
       dismissible: false,
@@ -303,9 +346,9 @@ async function weeklyIntro() {
 async function boot() {
   applyBodyFlags();
   history.replaceState({ s: 'hub' }, '');
+  registerSW().then(() => offlineStatus());
   await render('hub');
   weeklyIntro();
-  registerSW().then(() => offlineStatus());
   store.requestPersistence();
   store.onChange(applyBodyFlags);
 }

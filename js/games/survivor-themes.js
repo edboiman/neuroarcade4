@@ -79,6 +79,7 @@ export const THEMES = [
     glow: '#ffd23f',
     tagline: 'Hold the beach until sundown.',
   },
+  {id:'gothic',name:'Blood Moon',months:[],hero:'⚔',shot:'✦',gem:'◆',enemies:{grunt:'☠',swift:'🦇',tank:'🛡',swarm:'🕷',boss:'♜'},decor:['♰','◇','♜'],bg:['#202936','#080d14'],glow:'#d3a579',tagline:'The crypt has opened. Survive the blood moon.'},
 ];
 
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];

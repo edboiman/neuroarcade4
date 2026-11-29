@@ -7,7 +7,8 @@ import { gameTop, hud, overlay, mmss } from './common.js';
 const COLORS = [null, '#38e1ff', '#ffd23f', '#b388ff', '#5af78e', '#ff5d73', '#5b8cff', '#ff9f43'];
 
 export function mount(root, ctx) {
-  const g = core.createGame(Date.now() & 0x7fffffff);
+  const classic = ctx.game.id === 'classic';
+  const g = core.createGame(Date.now() & 0x7fffffff, classic);
   let state = 'ready'; // ready | play | paused | over
   let dirty = true;
   let lastSig = '';
@@ -21,9 +22,9 @@ export function mount(root, ctx) {
 
   const score = hud('Score');
   const level = hud('Level', '1');
-  const time = hud('Left', mmss(core.TIME_LIMIT_MS));
+  const time = hud(classic ? 'Time' : 'Left', classic ? '0:00' : mmss(core.TIME_LIMIT_MS));
   const top = gameTop({
-    title: 'Block Fit',
+    title: classic ? 'Classic Blocks' : 'Block Fit',
     onMenu: () => openPause(),
     right: h('div', { class: 'hud-row' }, score.el, level.el, time.el),
   });
@@ -290,7 +291,7 @@ export function mount(root, ctx) {
     }
     score.set(g.score.toLocaleString());
     level.set(g.level);
-    time.set(mmss(core.TIME_LIMIT_MS - g.elapsed));
+    time.set(mmss(classic ? g.elapsed : core.TIME_LIMIT_MS - g.elapsed));
     if (g.over) end();
   }
   const loop = createLoop(frame, ctx.fps);
@@ -445,12 +446,12 @@ export function mount(root, ctx) {
   draw();
 
   overlay(el, {
-    title: 'Block Fit',
+    title: classic ? 'Classic Blocks' : 'Block Fit',
     body: h(
       'div',
       { class: 'howto' },
-      h('p', null, 'Fit the falling shapes into complete rows. You have three minutes.'),
-      h('ul', null, h('li', null, 'Drag sideways to move, tap to rotate.'), h('li', null, 'Flick down to drop. Hold a finger low to fall faster.'), h('li', null, 'The buttons below do the same things.'), h('li', null, 'From level 2, a red frame means a twist is active. Watch the banner and adapt.')),
+      h('p', null, classic ? 'Clear rows until the stack reaches the top. No timer or twists.' : 'Fit the falling shapes into complete rows. You have three minutes.'),
+      h('ul', null, h('li', null, 'Drag sideways to move, tap to rotate.'), h('li', null, 'Flick down to drop. Hold a finger low to fall faster.'), h('li', null, 'The buttons below do the same things.'), classic ? null : h('li', null, 'From level 2, a red frame means a twist is active. Watch the banner and adapt.')),
     ),
     buttons: [{ label: 'Start', kind: 'primary', onclick: start }],
   });

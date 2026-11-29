@@ -10,7 +10,7 @@ import { gameTop, hud, overlay, mmss } from './common.js';
 export function mount(root, ctx) {
   const store = ctx.store;
   let themeIdx = (() => {
-    const saved = store.pref('survivor', 'theme', -1);
+    const saved = store.pref('survivor', 'theme', THEMES.length - 1);
     return saved >= 0 && saved < THEMES.length ? saved : -1;
   })();
   const activeTheme = () => (themeIdx >= 0 ? THEMES[themeIdx] : themeForDate(new Date()));
@@ -30,7 +30,7 @@ export function mount(root, ctx) {
   let vignette = null;
   let walkT = 0;
 
-  const time = hud('Time', mmss(core.RUN_SECONDS * 1000));
+  const time = hud('Time', mmss((theme.id === 'gothic' ? core.LONG_RUN_SECONDS : core.RUN_SECONDS) * 1000));
   const level = hud('Level', '1');
   const kills = hud('Defeated', '0');
   const top = gameTop({ title: 'Holiday Horde', onMenu: () => openPause(), right: h('div', { class: 'hud-row' }, time.el, level.el, kills.el) });
@@ -486,7 +486,7 @@ export function mount(root, ctx) {
       if (hurtTimer <= 0) wrap.classList.remove('hurt');
     }
     draw();
-    time.set(mmss((core.RUN_SECONDS - run.t) * 1000));
+    time.set(mmss((run.duration - run.t) * 1000));
     level.set(run.level);
     kills.set(run.kills);
     hpFill.style.setProperty('width', Math.max(0, (run.hero.hp / run.hero.maxHp) * 100).toFixed(1) + '%');
@@ -586,6 +586,8 @@ export function mount(root, ctx) {
     theme = activeTheme();
     manual = store.pref('survivor', 'aim', 0) === 1;
     run.manual = manual;
+    run.duration = theme.id === 'gothic' ? core.LONG_RUN_SECONDS : core.RUN_SECONDS;
+    time.set(mmss(run.duration * 1000));
     updateView();
     state = 'play';
     sprites.clear();
@@ -725,7 +727,7 @@ export function mount(root, ctx) {
       body: h(
         'div',
         { class: 'howto' },
-        h('p', null, 'Survive four minutes. Dodge the horde, collect gems, and build your weapon. Choose how you aim below.'),
+        h('p', null, 'Survive eight minutes in Blood Moon or four minutes in a holiday theme. Dodge the horde, collect gems, and build your weapon. Choose how you aim below.'),
         h('ul', null, h('li', null, 'Collect the gems that fall to level up, then pick an upgrade. Build toward a style: shooting, guarding or moving.'), h('li', null, 'Swarms and bosses arrive as time goes on. Keep moving.')),
         ctl,
         ctlDesc,

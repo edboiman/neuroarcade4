@@ -1,0 +1,263 @@
+// Relicbound card catalog and campaign data. Pure data, no DOM, no randomness.
+// Card IDs are permanent save keys: never rename or remove one. Add new cards at the end of a list.
+//
+// Card shape:
+//   { id, name, type:'unit'|'spell', cost, rarity, aspect, art, set,
+//     atk, hp, kw:[keywords], sp (spellpower), target (targeting rule), on:{ trigger: [effects] },
+//     boss (stage index whose first clear unlocks it), token (not collectible) }
+// Triggers: play (Arrival / spell effect), death (Farewell), dusk (end of your turn),
+//           dawn (start of your turn), cast (Spellbound: after you cast a spell), ally (Rally: you summon another minion)
+// Effects:  { do, n, to, card, atk, hp, kw, times }   (see cards-rules.js `resolve`)
+
+export const KEYWORDS = {
+  taunt: { name: 'Taunt', text: 'Enemy minions must attack this first.' },
+  charge: { name: 'Charge', text: 'Can attack immediately.' },
+  rush: { name: 'Rush', text: 'Can attack enemy minions the turn it is summoned.' },
+  ward: { name: 'Ward', text: 'Ignores the first damage it would take.' },
+  drain: { name: 'Drain', text: 'Combat damage this deals also heals your hero.' },
+  venom: { name: 'Venom', text: 'Destroys any minion it damages in combat.' },
+};
+export const TRIGGERS = {
+  play: { name: 'Arrival', text: 'Happens when you play the card from your hand.' },
+  death: { name: 'Farewell', text: 'Happens when the minion is destroyed.' },
+  dusk: { name: 'Dusk', text: 'Happens at the end of your turn.' },
+  dawn: { name: 'Dawn', text: 'Happens at the start of your turn.' },
+  cast: { name: 'Spellbound', text: 'Happens after you cast a spell.' },
+  ally: { name: 'Rally', text: 'Happens when you summon another minion.' },
+};
+export const ASPECTS = {
+  ember: { name: 'Ember', color: '#ff7a45', text: 'Aggression: Charge, burn and direct damage.' },
+  frost: { name: 'Frost', color: '#7fd3ff', text: 'Control: armor, Taunt and removal.' },
+  grove: { name: 'Grove', color: '#7ee07a', text: 'Swarm: summons, Rally and buffs.' },
+  storm: { name: 'Storm', color: '#b99bff', text: 'Spells: Spellpower, Spellbound and card draw.' },
+  radiant: { name: 'Radiant', color: '#ffd76a', text: 'Protection: Ward, healing and Dawn.' },
+  umbral: { name: 'Umbral', color: '#d06bd6', text: 'Attrition: Venom, Drain and Farewell.' },
+};
+export const RARITIES = ['common', 'rare', 'epic', 'legendary'];
+
+// ---- effect helpers ----
+const dmg = (n, to = 'target', times) => ({ do: 'damage', n, to, ...(times ? { times } : {}) });
+const heal = (n, to = 'hero') => ({ do: 'heal', n, to });
+const draw = (n = 1) => ({ do: 'draw', n });
+const summon = (card, n = 1) => ({ do: 'summon', card, n });
+const buff = (atk, hp, to = 'target') => ({ do: 'buff', atk, hp, to });
+const armor = (n) => ({ do: 'armor', n });
+const destroy = (to = 'target') => ({ do: 'destroy', to });
+const grant = (kw, to = 'target') => ({ do: 'grant', kw, to });
+const ramp = (n = 1) => ({ do: 'ramp', n });
+
+// ---- builders ----
+// Original V4 cards keep their exact IDs, stats and legacy fields (keyword / effect / power).
+const legacyUnit = (id, name, cost, atk, hp, rarity, art, keyword, aspect) => ({
+  id, name, cost, atk, hp, rarity, art, keyword: keyword || '', type: 'unit', aspect, set: 'origin',
+  kw: keyword ? [keyword.toLowerCase()] : [], on: {},
+});
+const LEGACY_FX = {
+  damage: (n) => [dmg(n)], heal: (n) => [heal(n)], draw: (n) => [draw(n)], sweep: (n) => [dmg(n, 'foeMinions')],
+};
+const legacySpell = (id, name, cost, rarity, art, effect, power, aspect) => ({
+  id, name, cost, rarity, art, effect, power, type: 'spell', aspect, set: 'origin',
+  kw: [], on: { play: LEGACY_FX[effect](power) }, target: effect === 'damage' ? 'foe' : null,
+});
+const unit = (id, name, cost, atk, hp, rarity, aspect, art, o = {}) => ({
+  id, name, cost, atk, hp, rarity, aspect, art, type: 'unit', set: 'astral',
+  kw: o.kw || [], on: o.on || {}, target: o.target || null, ...(o.sp ? { sp: o.sp } : {}), ...(o.boss != null ? { boss: o.boss } : {}),
+  keyword: o.kw?.length ? KEYWORDS[o.kw[0]].name : '',
+});
+const spell = (id, name, cost, rarity, aspect, art, fx, target = null, o = {}) => ({
+  id, name, cost, rarity, aspect, art, type: 'spell', set: 'astral', kw: [], on: { play: fx }, target,
+  ...(o.boss != null ? { boss: o.boss } : {}),
+});
+const token = (id, name, cost, atk, hp, aspect, art, kw = [], plural) => ({
+  id, name, plural: plural || name + 's', cost, atk, hp, rarity: 'common', aspect, art, type: 'unit', set: 'token', token: true, kw, on: {}, keyword: kw.length ? KEYWORDS[kw[0]].name : '',
+});
+
+// The 32 original cards, in their original order (the starter deck is the first ten, two copies each).
+export const ORIGIN = [
+  legacyUnit('fox', 'Ember Fox', 1, 2, 1, 'common', 'fox', '', 'ember'),
+  legacyUnit('guard', 'Stone Sentinel', 2, 1, 4, 'common', 'shield', 'Taunt', 'frost'),
+  legacyUnit('scout', 'Moon Scout', 1, 1, 2, 'common', 'moon', '', 'radiant'),
+  legacyUnit('wolf', 'Frost Wolf', 2, 3, 2, 'common', 'wolf', '', 'frost'),
+  legacyUnit('rider', 'Dawn Rider', 3, 3, 2, 'common', 'blade', 'Charge', 'radiant'),
+  legacyUnit('golem', 'Iron Golem', 4, 4, 5, 'common', 'golem', '', 'frost'),
+  legacyUnit('owl', 'Rune Owl', 3, 2, 4, 'common', 'owl', '', 'storm'),
+  legacyUnit('giant', 'Hill Giant', 5, 5, 6, 'common', 'golem', '', 'grove'),
+  legacySpell('bolt', 'Arc Bolt', 2, 'common', 'bolt', 'damage', 3, 'storm'),
+  legacySpell('heal', 'Renewal', 2, 'common', 'leaf', 'heal', 5, 'radiant'),
+  legacyUnit('wisp', 'Lantern Wisp', 1, 2, 2, 'rare', 'flame', '', 'ember'),
+  legacyUnit('knight', 'Silver Knight', 3, 3, 4, 'rare', 'shield', 'Taunt', 'radiant'),
+  legacyUnit('lynx', 'Shadow Lynx', 3, 4, 2, 'rare', 'wolf', 'Charge', 'umbral'),
+  legacyUnit('oak', 'Ancient Oak', 4, 3, 7, 'rare', 'leaf', 'Taunt', 'grove'),
+  legacySpell('study', 'Star Study', 2, 'rare', 'moon', 'draw', 2, 'storm'),
+  legacySpell('storm', 'Thunder Ring', 4, 'rare', 'bolt', 'sweep', 2, 'storm'),
+  legacyUnit('drake', 'Ash Drake', 5, 6, 4, 'epic', 'dragon', 'Charge', 'ember'),
+  legacyUnit('warden', 'Crystal Warden', 5, 4, 8, 'epic', 'golem', 'Taunt', 'frost'),
+  legacySpell('inferno', 'Solar Spear', 4, 'epic', 'flame', 'damage', 7, 'ember'),
+  legacySpell('bloom', 'Wild Bloom', 3, 'rare', 'leaf', 'heal', 8, 'grove'),
+  legacyUnit('phoenix', 'Sun Phoenix', 7, 7, 5, 'legendary', 'flame', 'Charge', 'ember'),
+  legacyUnit('leviathan', 'Astral Leviathan', 8, 8, 10, 'legendary', 'dragon', 'Taunt', 'frost'),
+  legacyUnit('stag', 'Celestial Stag', 6, 6, 8, 'epic', 'leaf', '', 'grove'),
+  legacySpell('eclipse', 'Eclipse', 6, 'legendary', 'moon', 'sweep', 5, 'umbral'),
+  legacyUnit('squire', 'Iron Squire', 2, 2, 3, 'common', 'blade', '', 'radiant'),
+  legacyUnit('moth', 'Dream Moth', 1, 1, 3, 'rare', 'owl', '', 'umbral'),
+  legacyUnit('wyrm', 'Glacier Wyrm', 6, 7, 7, 'epic', 'dragon', '', 'frost'),
+  legacySpell('spark', 'Spark', 1, 'common', 'bolt', 'damage', 1, 'storm'),
+  legacyUnit('oracle', 'Star Oracle', 4, 4, 4, 'rare', 'moon', '', 'storm'),
+  legacyUnit('citadel', 'Living Citadel', 7, 5, 12, 'epic', 'shield', 'Taunt', 'frost'),
+  legacyUnit('griffin', 'Royal Griffin', 4, 5, 3, 'rare', 'owl', 'Charge', 'radiant'),
+  legacySpell('comet', 'Cometfall', 5, 'epic', 'bolt', 'damage', 9, 'ember'),
+];
+
+// Summoned by effects only; never in packs or decks.
+export const TOKENS = [
+  token('sapling', 'Sapling', 1, 1, 1, 'grove', 'sprout'),
+  token('treant', 'Treant', 2, 2, 2, 'grove', 'tree', ['taunt']),
+  token('spiritwolf', 'Spirit Wolf', 2, 2, 2, 'grove', 'wolf', ['rush'], 'Spirit Wolves'),
+  token('bonerat', 'Bone Rat', 1, 1, 1, 'umbral', 'rat'),
+  token('skeleton', 'Skeleton', 2, 2, 2, 'umbral', 'skull'),
+  token('emberling', 'Emberling', 1, 2, 1, 'ember', 'flame', ['charge']),
+];
+
+// Astral set: archetype cards added after V4. Boss exclusives carry `boss` (unlocked by that realm's first clear).
+export const ASTRAL = [
+  // Ember: aggression
+  unit('cinderimp', 'Cinder Imp', 1, 1, 1, 'common', 'ember', 'imp', { target: 'foe', on: { play: [dmg(1)] } }),
+  unit('ashhound', 'Ash Hound', 2, 2, 1, 'common', 'ember', 'hound', { kw: ['charge'] }),
+  unit('kindler', 'Flame Kindler', 3, 3, 3, 'common', 'ember', 'torch', { on: { dusk: [dmg(1, 'foeHero')] } }),
+  unit('blazelancer', 'Blaze Lancer', 4, 4, 2, 'common', 'ember', 'spear', { kw: ['charge'] }),
+  spell('firebrand', 'Firebrand', 1, 'common', 'ember', 'flame', [dmg(2)], 'foeMinion'),
+  spell('volley', 'Ember Volley', 3, 'rare', 'ember', 'meteor', [dmg(2, 'foeHero'), dmg(1, 'foeMinions')]),
+  unit('pyrewitch', 'Pyre Witch', 3, 2, 4, 'rare', 'ember', 'witch', { on: { dusk: [dmg(1, 'randomFoe')] } }),
+  unit('magmabrute', 'Magma Brute', 5, 5, 4, 'rare', 'ember', 'golem', { on: { death: [dmg(2, 'foes')] } }),
+  unit('ignis', 'Ignis, Forge Heart', 6, 5, 5, 'epic', 'ember', 'sun', { on: { play: [dmg(2, 'foeMinions')] } }),
+  unit('pyrrha', 'Pyrrha, Flame Empress', 7, 6, 6, 'legendary', 'ember', 'crown', { on: { play: [dmg(4, 'foeHero')] } }),
+
+  // Frost: control
+  unit('snowsentry', 'Snowdrift Sentry', 1, 1, 3, 'common', 'frost', 'shield', { kw: ['taunt'] }),
+  spell('rimeshield', 'Rime Shield', 1, 'common', 'frost', 'snow', [armor(3)]),
+  unit('glacierguard', 'Glacier Guard', 3, 2, 5, 'common', 'frost', 'tower', { kw: ['taunt'], on: { play: [armor(2)] } }),
+  spell('frostlance', 'Frost Lance', 3, 'common', 'frost', 'spear', [dmg(4)], 'foeMinion'),
+  unit('tundrabear', 'Tundra Bear', 4, 4, 5, 'common', 'frost', 'bear'),
+  unit('hoarfrost', 'Hoarfrost Adept', 3, 3, 3, 'rare', 'frost', 'snow', { on: { play: [armor(4)] } }),
+  spell('shatter', 'Shatter', 5, 'rare', 'frost', 'crystal', [destroy()], 'foeMinion'),
+  spell('avalanche', 'Avalanche', 5, 'epic', 'frost', 'mountain', [dmg(3, 'allMinions')]),
+  unit('boreas', 'Boreas, Long Winter', 8, 7, 7, 'legendary', 'frost', 'snow', { kw: ['taunt'], on: { dusk: [armor(3)] } }),
+
+  // Grove: swarm and buffs
+  unit('mossling', 'Mossling', 1, 1, 1, 'common', 'grove', 'sprout', { on: { death: [summon('sapling')] } }),
+  unit('seedkeeper', 'Seedkeeper', 2, 2, 1, 'common', 'grove', 'acorn', { on: { play: [summon('sapling')] } }),
+  spell('rootcall', 'Rootcall', 2, 'common', 'grove', 'tree', [summon('sapling', 2)]),
+  spell('verdant', 'Verdant Blessing', 1, 'common', 'grove', 'leaf', [buff(2, 2)], 'myMinion'),
+  unit('thornback', 'Thornback Boar', 3, 3, 2, 'common', 'grove', 'boar', { kw: ['rush'] }),
+  unit('packcaller', 'Pack Caller', 3, 2, 3, 'rare', 'grove', 'horn', { on: { ally: [buff(1, 1, 'self')] } }),
+  spell('wildgrowth', 'Wild Growth', 2, 'rare', 'grove', 'acorn', [ramp(1)]),
+  spell('wildrally', 'Wild Rally', 3, 'rare', 'grove', 'horn', [buff(1, 1, 'myMinions')]),
+  unit('eldertreant', 'Elder Treant', 5, 4, 4, 'rare', 'grove', 'tree', { on: { death: [summon('treant', 2)] } }),
+  unit('briarwitch', 'Briar Witch', 4, 3, 4, 'epic', 'grove', 'witch', { on: { dusk: [summon('sapling')] } }),
+  spell('moonherd', 'Moonlit Herd', 5, 'epic', 'grove', 'wolf', [summon('spiritwolf', 3)]),
+  unit('oakheart', 'Mother Oakheart', 7, 5, 6, 'legendary', 'grove', 'tree', { on: { play: [buff(2, 2, 'otherMyMinions')] } }),
+
+  // Storm: spells
+  unit('galesprite', 'Gale Sprite', 1, 1, 3, 'common', 'storm', 'wing', { on: { cast: [buff(1, 0, 'self')] } }),
+  unit('familiar', 'Static Familiar', 2, 2, 2, 'common', 'storm', 'orb', { sp: 1 }),
+  spell('shards', 'Starfall Shards', 1, 'common', 'storm', 'star', [dmg(1, 'randomFoe', 3)]),
+  spell('staticburst', 'Static Burst', 2, 'common', 'storm', 'bolt', [dmg(1, 'foes')]),
+  unit('scholar', 'Tempest Scholar', 3, 2, 2, 'common', 'storm', 'scroll', { on: { play: [draw(1)] } }),
+  spell('lash', 'Lightning Lash', 3, 'rare', 'storm', 'bolt', [dmg(3), draw(1)], 'foe'),
+  unit('stormadept', 'Stormcaller Adept', 4, 3, 4, 'rare', 'storm', 'eye', { sp: 1, kw: ['rush'] }),
+  unit('skyserpent', 'Sky Serpent', 5, 4, 5, 'epic', 'storm', 'serpent', { on: { cast: [dmg(2, 'randomFoe')] } }),
+  spell('tempest', 'Tempest', 7, 'epic', 'storm', 'storm', [dmg(3, 'foes'), draw(1)]),
+  unit('aeris', 'Aeris, Eye of the Storm', 6, 4, 6, 'legendary', 'storm', 'eye', { sp: 2, on: { cast: [dmg(1, 'foes')] } }),
+
+  // Radiant: protection
+  unit('acolyte', 'Dawn Acolyte', 1, 1, 1, 'common', 'radiant', 'halo', { kw: ['ward'] }),
+  unit('lumensquire', 'Lumen Squire', 2, 2, 2, 'common', 'radiant', 'blade', { kw: ['ward'] }),
+  unit('sanctumhealer', 'Sanctum Healer', 3, 2, 4, 'common', 'radiant', 'chalice', { on: { play: [heal(4)] } }),
+  spell('halostrike', 'Halo Strike', 2, 'common', 'radiant', 'halo', [dmg(2), heal(2)], 'foe'),
+  spell('aegis', 'Aegis Blessing', 1, 'common', 'radiant', 'shield', [grant('ward'), buff(1, 1)], 'myMinion'),
+  unit('sunward', 'Sunward Paladin', 4, 3, 3, 'rare', 'radiant', 'shield', { kw: ['ward', 'taunt'] }),
+  unit('daybreak', 'Daybreak Cleric', 3, 2, 3, 'rare', 'radiant', 'sun', { on: { dawn: [heal(3)] } }),
+  spell('nova', 'Radiant Nova', 4, 'rare', 'radiant', 'sun', [dmg(2, 'foes')]),
+  unit('champion', 'Lightsworn Champion', 5, 4, 4, 'epic', 'radiant', 'wing', { kw: ['ward', 'rush'] }),
+  spell('sanctuary', 'Sanctuary', 5, 'epic', 'radiant', 'tower', [buff(1, 2, 'myMinions'), grant('ward', 'myMinions')]),
+  unit('aurelia', 'Aurelia, Lightbringer', 7, 6, 6, 'legendary', 'radiant', 'halo', { kw: ['ward'], on: { play: [heal(8)] } }),
+
+  // Umbral: attrition
+  unit('gloomspore', 'Gloomspore', 1, 1, 1, 'common', 'umbral', 'mushroom', { kw: ['venom'] }),
+  unit('duskbat', 'Dusk Bat', 1, 2, 1, 'common', 'umbral', 'bat', { kw: ['drain'] }),
+  unit('bogspider', 'Bog Spider', 2, 1, 2, 'common', 'umbral', 'spider', { kw: ['venom'] }),
+  unit('cryptcrawler', 'Crypt Crawler', 2, 2, 1, 'common', 'umbral', 'rat', { on: { death: [summon('bonerat')] } }),
+  spell('bargain', 'Midnight Bargain', 2, 'common', 'umbral', 'eye', [draw(2), dmg(3, 'hero')]),
+  spell('siphon', 'Soul Siphon', 3, 'common', 'umbral', 'skull', [dmg(3), heal(3)], 'foe'),
+  unit('nightstalker', 'Nightstalker', 3, 2, 2, 'rare', 'umbral', 'hound', { kw: ['rush', 'venom'] }),
+  unit('soulreaver', 'Soulreaver', 4, 4, 4, 'rare', 'umbral', 'blade', { kw: ['drain'] }),
+  spell('darkpact', 'Dark Pact', 1, 'rare', 'umbral', 'skull', [destroy(), draw(2)], 'myMinion'),
+  spell('miasma', 'Miasma', 3, 'rare', 'umbral', 'mushroom', [dmg(2, 'allMinions')]),
+  unit('barrowlich', 'Barrow Lich', 5, 4, 4, 'epic', 'umbral', 'skull', { on: { death: [dmg(3, 'foeHero')] } }),
+  unit('colossus', 'Bone Colossus', 6, 5, 6, 'epic', 'umbral', 'bone', { on: { death: [summon('skeleton', 2)] } }),
+  unit('morvane', 'Morvane, Last Shadow', 7, 5, 5, 'legendary', 'umbral', 'crown', { kw: ['drain'], target: 'foeMinion', on: { play: [destroy()] } }),
+
+  // Boss exclusives (Act II signature relics). Craftable only after that realm's first clear.
+  unit('cinderheart', 'Cinderheart Drake', 6, 6, 5, 'legendary', 'ember', 'dragon', { kw: ['charge'], on: { play: [dmg(2, 'foeMinions')] }, boss: 6 }),
+  unit('rimeheart', 'Rimeheart Colossus', 7, 6, 9, 'legendary', 'frost', 'golem', { kw: ['taunt'], on: { play: [armor(6)] }, boss: 8 }),
+  unit('thornmother', 'Thornmother Briar', 5, 4, 5, 'legendary', 'grove', 'rose', { on: { ally: [buff(1, 1, 'self')], dusk: [summon('sapling')] }, boss: 7 }),
+  unit('archon', 'Voltaic Archon', 5, 4, 4, 'legendary', 'storm', 'storm', { sp: 1, on: { cast: [dmg(1, 'foes')] }, boss: 9 }),
+  unit('seraph', 'Dawnbringer Seraph', 6, 5, 6, 'legendary', 'radiant', 'wing', { kw: ['ward', 'taunt'], on: { dawn: [heal(3)] }, boss: 10 }),
+  unit('hollowking', 'The Hollow King', 9, 7, 7, 'legendary', 'umbral', 'crown', { kw: ['drain'], on: { play: [dmg(4, 'foeMinions')] }, boss: 11 }),
+];
+
+// Hero powers: once per turn. The player unlocks more by clearing realms (`unlock` = clears needed).
+export const POWERS = {
+  kindle: { id: 'kindle', name: 'Kindle', cost: 2, target: 'foe', fx: [dmg(1)], unlock: 0 },
+  bulwark: { id: 'bulwark', name: 'Bulwark', cost: 2, target: null, fx: [armor(2)], unlock: 2 },
+  sprout: { id: 'sprout', name: 'Sprout', cost: 2, target: null, fx: [summon('sapling')], unlock: 3 },
+  insight: { id: 'insight', name: 'Insight', cost: 2, target: null, fx: [draw(1), dmg(2, 'hero')], unlock: 5 },
+  // Rival-only powers
+  dragonfire: { id: 'dragonfire', name: 'Dragonfire', cost: 2, target: null, fx: [dmg(2, 'foeHero')], rival: true },
+  frostbind: { id: 'frostbind', name: 'Frostbind', cost: 2, target: null, fx: [armor(2)], rival: true },
+  spores: { id: 'spores', name: 'Spore Cloud', cost: 2, target: null, fx: [summon('sapling'), buff(0, 1, 'myMinions')], rival: true },
+  arcfork: { id: 'arcfork', name: 'Arc Fork', cost: 2, target: null, fx: [dmg(1, 'randomFoe', 2)], rival: true },
+  benediction: { id: 'benediction', name: 'Benediction', cost: 2, target: 'myMinion', fx: [buff(1, 1)], rival: true },
+  gravecall: { id: 'gravecall', name: 'Grave Call', cost: 2, target: null, fx: [summon('bonerat'), heal(1)], rival: true },
+};
+
+// Starter deck: the first ten original cards, two copies each (unchanged from V4).
+export const STARTER = ORIGIN.slice(0, 10).flatMap((c) => [c.id, c.id]);
+
+const repeat = (list) => list.flatMap(([id, n]) => Array(n).fill(id));
+
+// Campaign. Act I keeps the six original realms (index, name, HP, reward and deck are save-relevant).
+// `ai` is the rival's tactical tier (see cards-ai.js); `power` is the rival's hero power.
+export const BOSSES = [
+  { act: 1, name: 'Iris, the Apprentice', title: 'The Lantern Road', hp: 20, reward: 'wisp', ai: 0, power: null, aspect: 'radiant',
+    blurb: 'A cautious apprentice who plays whatever she can afford.', deck: STARTER },
+  { act: 1, name: 'Captain Rowan', title: 'Silver Keep', hp: 24, reward: 'knight', ai: 1, power: 'bulwark', aspect: 'radiant',
+    blurb: 'Holds the line with Taunt and armor. Trades minions sensibly.', deck: STARTER.map((id, i) => (i % 4 === 0 ? 'knight' : id)) },
+  { act: 1, name: 'Sylva, the Grovekeeper', title: 'The Emerald Wilds', hp: 27, reward: 'oak', ai: 1, power: 'sprout', aspect: 'grove',
+    blurb: 'Fills the board with saplings behind sturdy oaks.', deck: STARTER.map((id, i) => (i % 5 === 0 ? 'oak' : i % 5 === 1 ? 'lynx' : id)) },
+  { act: 1, name: 'Veyra, Stormcaller', title: 'Tempest Spire', hp: 30, reward: 'storm', ai: 2, power: 'kindle', aspect: 'storm',
+    blurb: 'Plans her turns and looks for lethal damage.', deck: STARTER.map((id, i) => (i % 5 === 0 ? 'storm' : i % 5 === 1 ? 'study' : i % 5 === 2 ? 'lynx' : id)) },
+  { act: 1, name: 'Kael, the Dragonlord', title: 'The Ash Citadel', hp: 34, reward: 'drake', ai: 2, power: 'dragonfire', aspect: 'ember',
+    blurb: 'Breathes fire at your hero every turn he can spare the mana.', deck: STARTER.map((id, i) => (i % 5 === 0 ? 'drake' : i % 5 === 1 ? 'warden' : i % 5 === 2 ? 'inferno' : id)) },
+  { act: 1, name: 'Nyx, Star Sovereign', title: 'The Astral Throne', hp: 38, reward: 'leviathan', ai: 3, power: 'kindle', aspect: 'storm',
+    blurb: 'The first act’s sovereign. Sees two moves ahead.', deck: STARTER.map((id, i) => (i % 5 === 0 ? 'leviathan' : i % 5 === 1 ? 'phoenix' : i % 5 === 2 ? 'eclipse' : i % 5 === 3 ? 'wisp' : id)) },
+  // Act II: the Shattered Sky. Themed decks built from the Astral set; each guards an exclusive relic.
+  { act: 2, name: 'Pyra, Cinder Queen', title: 'The Burning Steppe', hp: 30, reward: 'cinderheart', ai: 3, power: 'dragonfire', aspect: 'ember',
+    blurb: 'Relentless burn. Keep Taunt minions up and your health high.',
+    deck: repeat([['cinderimp', 2], ['fox', 2], ['ashhound', 2], ['wisp', 2], ['kindler', 2], ['rider', 2], ['firebrand', 2], ['volley', 1], ['blazelancer', 2], ['pyrewitch', 1], ['inferno', 1], ['drake', 1]]) },
+  { act: 2, name: 'Elder Thessaly', title: 'Thornwood Deep', hp: 34, reward: 'thornmother', ai: 3, power: 'spores', aspect: 'grove',
+    blurb: 'A swarm that grows stronger together. Sweep spells shine here.',
+    deck: repeat([['mossling', 2], ['seedkeeper', 2], ['rootcall', 2], ['verdant', 1], ['thornback', 2], ['packcaller', 2], ['wildrally', 2], ['oak', 1], ['briarwitch', 2], ['eldertreant', 2], ['moonherd', 1], ['oakheart', 1]]) },
+  { act: 2, name: 'Hrimfaxe, Frost Tyrant', title: 'The Rime Wastes', hp: 28, reward: 'rimeheart', ai: 3, power: 'frostbind', aspect: 'frost',
+    blurb: 'Walls of ice and patient removal. Outlast the armor.',
+    deck: repeat([['snowsentry', 2], ['guard', 2], ['wolf', 1], ['glacierguard', 2], ['frostlance', 2], ['hoarfrost', 2], ['tundrabear', 2], ['golem', 1], ['shatter', 1], ['avalanche', 1], ['warden', 2], ['wyrm', 1], ['boreas', 1]]) },
+  { act: 2, name: 'Zephyrine, Storm Archon', title: 'The Howling Spire', hp: 36, reward: 'archon', ai: 4, power: 'arcfork', aspect: 'storm',
+    blurb: 'Spell after spell. Pressure her before Spellbound minions take over.',
+    deck: repeat([['galesprite', 2], ['shards', 2], ['familiar', 2], ['staticburst', 1], ['scholar', 2], ['bolt', 2], ['lash', 2], ['stormadept', 2], ['storm', 1], ['skyserpent', 2], ['tempest', 1], ['aeris', 1]]) },
+  { act: 2, name: 'Seraph Lumina', title: 'Sunspire Sanctum', hp: 36, reward: 'seraph', ai: 4, power: 'benediction', aspect: 'radiant',
+    blurb: 'Warded champions and constant healing. Venom and removal cut through.',
+    deck: repeat([['acolyte', 2], ['lumensquire', 2], ['aegis', 1], ['halostrike', 2], ['sanctumhealer', 2], ['daybreak', 2], ['knight', 1], ['sunward', 2], ['nova', 1], ['champion', 2], ['sanctuary', 1], ['griffin', 1], ['aurelia', 1]]) },
+  { act: 2, name: 'Malachar, Night Sovereign', title: 'The Hollow Moon', hp: 40, reward: 'hollowking', ai: 4, power: 'gravecall', aspect: 'umbral',
+    blurb: 'The final sovereign. Venom, Drain and Farewell in perfect order.',
+    deck: repeat([['gloomspore', 2], ['duskbat', 2], ['bogspider', 2], ['cryptcrawler', 2], ['siphon', 2], ['nightstalker', 2], ['soulreaver', 2], ['miasma', 1], ['barrowlich', 2], ['colossus', 1], ['eclipse', 1], ['morvane', 1]]) },
+];

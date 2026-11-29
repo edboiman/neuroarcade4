@@ -1,5 +1,5 @@
 import { h, icon, modal, toast } from './ui.js';
-import { store } from './store.js';
+import { acquireProfileWriter, store } from './store.js';
 import { VERSION } from './version.js';
 import { OVERDUE_DAYS } from './weekly.js';
 
@@ -23,10 +23,18 @@ export function mountSettings(root, ctx) {
     h(
       'div',
       null,
-      h('strong', null, offline ? 'Ready to play offline' : 'Offline copy not ready yet'),
-      h('p', null, offline ? 'Every game is stored on this phone. Airplane mode is fine.' : 'Open the app once while online and let it finish loading. It then works without a connection.'),
+      h('strong', null, 'Offline status'),
+      h('p', null, 'Checking the complete offline release. See the result below.'),
     ),
   );
+
+  async function editProfile(action) {
+    let release;
+    try { release = await acquireProfileWriter(); }
+    catch (err) { toast(err.message); return; }
+    if (!release) return toast('Leave Relicbound in the other window and try again.');
+    try { action(); } finally { release(); }
+  }
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', 'aria-label': 'Choose a backup file' });
   fileInput.addEventListener('change', async () => {
@@ -36,13 +44,15 @@ export function mountSettings(root, ctx) {
     if (f.size > 1500000) return toast('That file is too large to be a backup.');
     const ok = await modal({
       title: 'Replace your progress?',
-      body: h('p', null, 'Importing replaces all current scores and settings on this phone with the contents of the backup.'),
+      body: h('p', null, 'Importing replaces scores and settings with the backup. If it includes a Relicbound collection, that collection replaces the current one; older backups leave it alone.'),
       actions: [{ label: 'Cancel', value: false }, { label: 'Replace', value: true, kind: 'danger' }],
     });
     if (!ok) return;
     const text = await f.text();
-    const res = store.importText(text);
-    toast(res.ok ? `Imported ${res.sessions} sessions.` : res.error, 3500);
+    await editProfile(() => {
+      const res = store.importText(text);
+      toast(res.ok ? `Imported ${res.sessions} sessions.` : res.error, 3500);
+    });
   });
 
   const exportBtn = h('button', { class: 'btn', type: 'button' }, 'Export backup');
@@ -67,8 +77,7 @@ export function mountSettings(root, ctx) {
       actions: [{ label: 'Keep my data', value: false }, { label: 'Erase all', value: true, kind: 'danger' }],
     });
     if (ok) {
-      store.reset();
-      toast('All progress erased.');
+      await editProfile(() => { store.reset(); toast('All progress erased.'); });
     }
   });
 
@@ -98,7 +107,7 @@ export function mountSettings(root, ctx) {
         'section',
         { class: 'block' },
         h('h2', null, 'Weekly rotation'),
-        h('p', { class: 'fine' }, `Play each of the five games at least once every week. If a game goes ${OVERDUE_DAYS} days or more without a turn, the home screen shows a reminder. Nothing is ever locked. A session counts when you finish it or play for at least a minute.`),
+        h('p', { class: 'fine' }, `Play each of the five original rotation games at least once every week. If a game goes ${OVERDUE_DAYS} days or more without a turn, the home screen shows a reminder. All other games are optional for the rotation. A session counts when you finish it or play for at least a minute.`),
       ),
       h(
         'section',
