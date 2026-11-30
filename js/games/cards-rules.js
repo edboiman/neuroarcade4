@@ -11,14 +11,19 @@
 //    Dawn triggers -> deaths -> draw. Empty deck draws deal growing fatigue damage.
 //  * Ward absorbs one instance of damage. Venom destroys a minion it damages in combat. Drain heals its hero by
 //    combat damage dealt. Armor absorbs hero damage first. Spellpower adds to damage dealt by your spells.
-import { ORIGIN, ASTRAL, TOKENS, BOSSES, POWERS, KEYWORDS } from './cards-data.js';
+//  * Stealth (4.2): enemy attacks and targeted effects skip the minion until it attacks; random and area effects
+//    still hit it. Twinstrike: a second attack per turn. Freeze: the minion skips its owner's next attack window
+//    and thaws at the end of that owner's turn. Silence removes keywords, Spellpower and every trigger. Return
+//    (bounce) removes the minion without a Farewell and puts its card back in the owner's hand (tokens vanish).
+import { ORIGIN, ASTRAL, TIDAL, TOKENS, BOSSES, POWERS, KEYWORDS } from './cards-data.js';
 
-export const ALL = [...ORIGIN, ...ASTRAL]; // every collectible card
+export const ALL = [...ORIGIN, ...ASTRAL, ...TIDAL]; // every collectible card
 export const CATALOG = Object.assign(Object.create(null), Object.fromEntries([...ALL, ...TOKENS].map((c) => [c.id, c])));
 export const HAND_MAX = 10;
 export const BOARD_MAX = 7;
 export const MANA_MAX = 10;
 export const PLAYER_HP = 30;
+export const HEROIC_HP = 6;
 const LOG_MAX = 40;
 const DEATH_LOOPS = 60;
 
@@ -27,7 +32,10 @@ const kwList = (u) => u.kw ?? def(u.id)?.kw ?? [];
 export const hasKw = (u, k) => kwList(u).includes(k);
 const ownKw = (u) => (u.kw ??= [...(def(u.id)?.kw || [])]);
 const maxHpOf = (u) => u.maxHp ?? Math.max(u.hp, def(u.id)?.hp ?? u.hp);
-export const alive = (u) => u.hp > 0 && !u.dead;
+export const alive = (u) => u.hp > 0 && !u.dead && !u.gone;
+// A minion's trigger, unless it was silenced.
+export const trig = (u, k) => (u.mute ? null : def(u.id)?.on?.[k]) || null;
+const hidden = (u) => hasKw(u, 'stealth');
 const who = (i) => (i === 0 ? 'You' : 'Rival');
 
 // ---- seeded RNG stored in the duel (mulberry32 step) ----
@@ -70,10 +78,13 @@ export function battle(deck, stage = 0, rng = Math.random, opts = {}) {
   const boss = BOSSES[stage];
   if (!boss) throw Error('Invalid stage');
   const power = opts.power && POWERS[opts.power] && !POWERS[opts.power].rival ? opts.power : null;
+  // Heroic: the rival plays one tier sharper with 6 more health (replays and wandering rivals only).
+  const heroic = opts.heroic === true;
   const g = {
-    v: 2, stage, sides: [side(deck, PLAYER_HP, power), side(boss.deck, boss.hp, boss.power)],
+    v: 2, stage, sides: [side(deck, PLAYER_HP, power), side(boss.deck, boss.hp + (heroic ? HEROIC_HP : 0), boss.power)],
     turn: 0, round: 0, next: 1, winner: null, log: [], rs: Math.floor(rng() * 4294967296) | 0, mull: true, ev: [],
   };
+  if (heroic) { g.heroic = true; g.tier = Math.min(4, boss.ai + 1); }
   for (const p of g.sides) shuffleIn(g, p.deck);
   for (const s of [0, 1]) for (let k = 0; k < 3; k++) draw(g, s);
   // Stronger rivals send back expensive opening cards once.
@@ -163,7 +174,7 @@ export function processDeaths(g) {
     for (const s of [0, 1]) g.sides[s].board = g.sides[s].board.filter(alive);
     for (const { s, u } of dead) {
       cue(g, { t: 'die', id: u.uid });
-      const fw = def(u.id).on?.death;
+      const fw = trig(u, 'death');
       if (fw && g.winner === null) {
         note(g, `${def(u.id).name}'s Farewell.`);
         resolve(g, s, fw, { source: null });
@@ -198,7 +209,7 @@ function summonUnit(g, i, id) {
   p.board.push(u);
   cue(g, { t: 'summon', id: u.uid, s: i });
   for (const o of [...p.board]) {
-    const rally = def(o.id).on?.ally;
+    const rally = trig(o, 'ally');
     if (o !== u && rally && alive(o) && g.winner === null) resolve(g, i, rally, { source: o });
   }
   return u;
@@ -207,7 +218,7 @@ function summonUnit(g, i, id) {
 // ---- targeting ----
 // Target ids: 'hero' = the opposing hero, 'me' = your own hero, numbers = minion uids.
 export function targetsFor(g, i, spec, sourceUid = null) {
-  const e = g.sides[1 - i].board.filter(alive);
+  const e = g.sides[1 - i].board.filter((u) => alive(u) && !hidden(u));
   const p = g.sides[i].board.filter((u) => alive(u) && u.uid !== sourceUid);
   switch (spec) {
     case 'foe': return ['hero', ...e.map((u) => u.uid)];
@@ -222,8 +233,9 @@ export function targetsFor(g, i, spec, sourceUid = null) {
 export function targets(g, i, attack = false) {
   if (!attack) return targetsFor(g, i, 'foe');
   const e = g.sides[1 - i];
-  const guards = e.board.filter((u) => alive(u) && hasKw(u, 'taunt'));
-  return guards.length ? guards.map((u) => u.uid) : ['hero', ...e.board.filter(alive).map((u) => u.uid)];
+  const open = e.board.filter((u) => alive(u) && !hidden(u));
+  const guards = open.filter((u) => hasKw(u, 'taunt'));
+  return guards.length ? guards.map((u) => u.uid) : ['hero', ...open.map((u) => u.uid)];
 }
 export const canAttack = (u) => !!u && alive(u) && !!u.ready && u.atk > 0;
 export function attackTargets(g, i, uid) {
@@ -240,7 +252,7 @@ function locate(g, id) {
   }
   return null;
 }
-export const spellpower = (g, i) => g.sides[i].board.reduce((a, u) => a + (alive(u) ? def(u.id).sp || 0 : 0), 0);
+export const spellpower = (g, i) => g.sides[i].board.reduce((a, u) => a + (alive(u) && !u.mute ? def(u.id).sp || 0 : 0), 0);
 
 // Resolve a selector to concrete targets: [{hero:s}] or [{s,u}]
 function select(g, i, to, ctx) {
@@ -312,9 +324,33 @@ function applyOne(g, i, e, ctx) {
     case 'ramp':
       p.maxMana = Math.min(MANA_MAX, p.maxMana + e.n);
       break;
+    case 'freeze':
+      for (const t of select(g, i, e.to, ctx)) if (t.u) { t.u.frozen = true; t.u.ready = false; cue(g, { t: 'freeze', id: t.u.uid }); }
+      break;
+    case 'silence':
+      for (const t of select(g, i, e.to, ctx)) if (t.u) { t.u.mute = true; t.u.kw = []; cue(g, { t: 'silence', id: t.u.uid }); }
+      break;
+    case 'bounce':
+      for (const t of select(g, i, e.to, ctx)) if (t.u) returnToHand(g, t.s, t.u);
+      break;
+    case 'gain':
+      if (def(e.card) && !def(e.card).token) for (let k = 0; k < (e.n || 1); k++) {
+        if (p.hand.length < HAND_MAX) { p.hand.push(e.card); cue(g, { t: 'draw', s: i }); }
+      }
+      break;
     default:
       break;
   }
+}
+function returnToHand(g, s, u) {
+  const p = g.sides[s];
+  const c = def(u.id);
+  u.gone = true;
+  p.board = p.board.filter((v) => v !== u);
+  cue(g, { t: 'bounce', id: u.uid });
+  if (c.token) note(g, `${c.name} faded away.`);
+  else if (p.hand.length < HAND_MAX) p.hand.push(u.id);
+  else note(g, `${who(s)} had a full hand; ${c.name} burned.`);
 }
 function resolve(g, i, fx, ctx) {
   for (const e of fx || []) for (let k = 0; k < (e.times || 1) && g.winner === null; k++) applyOne(g, i, e, ctx);
@@ -330,11 +366,12 @@ function begin(g, i) {
   p.powerUsed = false;
   p.acts = 0;
   for (const u of p.board) {
-    u.ready = true;
+    u.ready = !u.frozen;
     u.sick = false;
+    u.swung = false;
   }
   for (const u of [...p.board]) {
-    const dawn = def(u.id).on?.dawn;
+    const dawn = trig(u, 'dawn');
     if (dawn && alive(u) && g.winner === null) resolve(g, i, dawn, { source: u });
   }
   processDeaths(g);
@@ -347,10 +384,11 @@ export function endTurn(g, i) {
   g.mull = false;
   const p = g.sides[i];
   for (const u of [...p.board]) {
-    const dusk = def(u.id).on?.dusk;
+    const dusk = trig(u, 'dusk');
     if (dusk && alive(u) && g.winner === null) resolve(g, i, dusk, { source: u });
   }
   processDeaths(g);
+  for (const u of p.board) u.frozen = false; // thaw after the turn the freeze cost them
   if (g.winner === null) begin(g, 1 - i);
   return true;
 }
@@ -389,7 +427,7 @@ export function play(g, i, index, target) {
     resolve(g, i, c.on.play, { source: null, target: tgt, spell: true });
     processDeaths(g);
     for (const u of [...p.board]) {
-      const sb = def(u.id).on?.cast;
+      const sb = trig(u, 'cast');
       if (sb && alive(u) && g.winner === null) resolve(g, i, sb, { source: u });
     }
     processDeaths(g);
@@ -401,7 +439,9 @@ export function attack(g, i, uid, target) {
   if (g.winner !== null || g.turn !== i) return false;
   if (!attackTargets(g, i, uid).includes(target)) return false;
   const u = g.sides[i].board.find((v) => v.uid === uid);
-  u.ready = false;
+  if (hasKw(u, 'twin') && !u.swung) u.swung = true;
+  else u.ready = false;
+  if (hidden(u)) ownKw(u).splice(ownKw(u).indexOf('stealth'), 1);
   g.mull = false;
   g.sides[i].acts++;
   cue(g, { t: 'attack', id: uid, target: target === 'hero' ? 'h' + (1 - i) : target });
@@ -507,6 +547,7 @@ export function snapshot(g) {
 }
 
 const int = (x, min, max) => (Number.isInteger(x) && x >= min && x <= max ? x : null);
+const flag = (x) => x === true;
 // Validates a saved duel. Returns a playable duel, or null if anything is malformed.
 export function restore(raw) {
   try {
@@ -534,7 +575,11 @@ export function restore(raw) {
         const atk = int(u.atk, 0, 999), hp = int(u.hp, 1, 999), maxHp = int(u.maxHp ?? c.hp, 1, 999);
         if (atk === null || hp === null || maxHp === null) throw Error('stats');
         const kw = Array.isArray(u.kw) ? u.kw.filter((k) => typeof k === 'string' && KEYWORDS[k]) : [...c.kw];
-        return { id: u.id, uid, atk, hp, maxHp: Math.max(maxHp, hp), kw: [...new Set(kw)], ready: u.ready === true, sick: u.sick === true };
+        const unit = { id: u.id, uid, atk, hp, maxHp: Math.max(maxHp, hp), kw: [...new Set(kw)], ready: u.ready === true, sick: u.sick === true };
+        for (const k of ['frozen', 'swung', 'mute']) if (flag(u[k])) unit[k] = true;
+        if (unit.frozen) unit.ready = false;
+        if (unit.mute) unit.kw = [];
+        return unit;
       }) : null;
       if (!board) throw Error('board');
       const nums = {};
@@ -548,7 +593,9 @@ export function restore(raw) {
       return { deck: ids(p.deck, 60), hand: ids(p.hand, HAND_MAX), board, ...nums, power, powerUsed: p.powerUsed === true };
     });
     const log = Array.isArray(raw.log) ? raw.log.filter((t) => typeof t === 'string').slice(-LOG_MAX).map((t) => t.slice(0, 160)) : [];
-    return { v: 2, stage, sides, turn, round, next, winner: raw.winner, log, rs, mull: raw.mull === true && round === 1 && turn === 0, ev: [] };
+    const g = { v: 2, stage, sides, turn, round, next, winner: raw.winner, log, rs, mull: raw.mull === true && round === 1 && turn === 0, ev: [] };
+    if (raw.heroic === true) { g.heroic = true; g.tier = Math.min(4, BOSSES[stage].ai + 1); }
+    return g;
   } catch {
     return null;
   }
@@ -562,6 +609,8 @@ const TO = {
   hero: 'your hero', foeHero: 'the enemy hero', foeMinions: 'all enemy minions', myMinions: 'your minions', otherMyMinions: 'your other minions',
   allMinions: 'all minions', foes: 'all enemies', randomFoe: 'a random enemy', randomFoeMinion: 'a random enemy minion', randomMyMinion: 'a random other friendly minion',
 };
+const MANY = new Set(['foeMinions', 'myMinions', 'otherMyMinions', 'allMinions', 'foes']);
+const article = (name) => (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + name;
 function phrase(e, targetSpec, again) {
   const where = e.to === 'target' ? (again ? 'it' : TO.target[targetSpec] || 'a target') : TO[e.to];
   const times = e.times > 1 ? ` ${e.times === 2 ? 'twice' : NUM[e.times] ? NUM[e.times] + ' times' : e.times + ' times'}` : '';
@@ -582,6 +631,13 @@ function phrase(e, targetSpec, again) {
     case 'destroy': return `Destroy ${where}`;
     case 'grant': return `Give ${where} ${KEYWORDS[e.kw].name}`;
     case 'ramp': return e.n === 1 ? 'Gain an empty mana crystal' : `Gain ${e.n} empty mana crystals`;
+    case 'freeze': return `Freeze ${where}`;
+    case 'silence': return `Silence ${where}`;
+    case 'bounce': return `Return ${where} to ${MANY.has(e.to) ? 'their owners’ hands' : e.to === 'target' && targetSpec === 'myMinion' ? 'your hand' : 'its owner’s hand'}`;
+    case 'gain': {
+      const c = CATALOG[e.card];
+      return (e.n || 1) === 1 ? `Add ${article(c.name)} to your hand` : `Add ${NUM[e.n] || e.n} ${c.name}s to your hand`;
+    }
     default: return '';
   }
 }

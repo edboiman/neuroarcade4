@@ -1,6 +1,13 @@
 // Weekly rotation rules and week-over-week statistics. Pure functions, no DOM.
-export const ROTATION_IDS = ['blockfit', 'cafe', 'survivor', 'estate', 'dungeon'];
-export const GAME_IDS = [...ROTATION_IDS, 'relics', 'conquest', 'classic', 'cup', 'memory'];
+// The weekly rotation is the brain-training core of the library.
+export const ROTATION_IDS = ['blockfit', 'echo', 'memory', 'cup', 'conquest'];
+// Every playable game.
+export const GAME_IDS = [...ROTATION_IDS, 'relics', 'survivor', 'estate', 'ranch'];
+// Games the owner retired in 4.2 (Lingo, Deep Delve, Classic Blocks). They are no longer playable, but
+// their sessions, learning progress, preferences and saves are kept in storage and in backups.
+export const RETIRED_IDS = ['cafe', 'dungeon', 'classic'];
+// Every ID whose history storage keeps.
+export const KNOWN_IDS = [...GAME_IDS, ...RETIRED_IDS];
 // A game counts as overdue (and gets a gentle warning) after this many days without a counted session.
 export const OVERDUE_DAYS = 7;
 // A session counts toward the week if it was completed, or lasted at least this long.
@@ -66,9 +73,12 @@ export function overdue(sessions, now) {
   return out.sort((a, b) => b.days - a.days);
 }
 
+// The rotation before 4.2. Weeks completed under it still count, so existing streaks survive the change.
+export const LEGACY_ROTATION_IDS = ['blockfit', 'cafe', 'survivor', 'estate', 'dungeon'];
 export function weekComplete(sessions, wk) {
   const list = sessionsInWeek(sessions, wk);
-  return ROTATION_IDS.every((g) => list.some((s) => s.g === g));
+  const all = (ids) => ids.every((g) => list.some((s) => s.g === g));
+  return all(ROTATION_IDS) || all(LEGACY_ROTATION_IDS);
 }
 
 // Consecutive completed weeks. The current week counts once it is complete;
@@ -84,6 +94,20 @@ export function streak(sessions, now) {
   }
   return n;
 }
+
+// 4.3: the weekly rotation is no longer a requirement (owner). The rotation helpers above stay for history and
+// tests; the app shows simple activity instead: counted sessions this week and a streak of days played.
+const dayKey = (ts) => { const d = new Date(ts); return d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate(); };
+export function dayStreak(sessions, now) {
+  const days = new Set(sessions.filter(counted).map((s) => dayKey(s.t)));
+  const d = new Date(now);
+  let day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (!days.has(dayKey(day.getTime()))) day = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1); // today not played yet: count from yesterday
+  let n = 0;
+  while (days.has(dayKey(day.getTime()))) { n++; day = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1); }
+  return n;
+}
+export const sessionsThisWeek = (sessions, now) => sessionsInWeek(sessions, weekStart(now)).length;
 
 // Oldest to newest. Weeks without sessions have n = 0 and null stats.
 export function weeklySeries(sessions, gameId, now, weeks = 8) {

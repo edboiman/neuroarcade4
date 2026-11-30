@@ -1,6 +1,7 @@
 // Relicbound card illustrations, drawn in code as SVG. Original artwork: an aspect scene, a creature or relic
 // silhouette, rarity ornaments and a per-card seeded variation, so every card looks distinct.
 import { s } from '../ui.js';
+import { portraits } from './card-plates.js';
 import { ASPECTS } from './cards-data.js';
 
 const circ = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
@@ -68,6 +69,12 @@ export const MOTIFS = {
   spider: { d: `${circ(30, 22, 7)}${circ(30, 38, 10)}`, l: 'M24 30 10 20 4 28M23 35 8 35 4 43M24 40 10 47 8 55M36 30 50 20 56 28M37 35 52 35 56 43M36 40 50 47 52 55' },
   rat: { d: 'M8 41Q10 26 26 24Q34 15 41 20Q51 22 55 32L59 34 55 38Q49 44 37 44H14Q8 44 8 41Z', l: 'M10 43Q2 47 4 55' },
   skull: { d: `M30 5Q51 5 51 26Q51 36 45 40V49H15V40Q9 36 9 26Q9 5 30 5Z${circ(21, 26, 5)}${circ(39, 26, 5)}M27 40H33V45H27Z` },
+  shell: { d: 'M30 52 6 30Q4 12 30 8Q56 12 54 30Z', l: 'M30 52V12M30 52 16 16M30 52 44 16M30 52 9 26M30 52 51 26' },
+  wave: { d: 'M2 40Q10 22 26 26Q40 30 38 18Q36 8 48 8Q58 10 58 22Q52 16 46 20Q54 30 44 40Q36 48 22 46Q12 50 2 40Z', l: 'M6 50Q18 44 30 50T56 50' },
+  anchor: { d: `${circ(30, 9, 5)}M28 14H32V48Q42 46 48 36L54 40Q46 56 30 56Q14 56 6 40L12 36Q18 46 28 48ZM20 22H40V26H20Z` },
+  tentacle: { d: 'M22 56Q8 40 18 26Q26 14 20 4Q34 8 34 22Q34 34 26 42Q22 50 30 56ZM34 56Q46 46 44 34Q42 24 52 18Q56 30 50 40Q46 50 40 56Z', l: 'M22 22h1M27 32h1M44 36h1' },
+  trident: { d: 'M28 20H32V58H28ZM14 4 18 4 18 18Q18 24 26 24H34Q42 24 42 18V4H46V18Q46 30 34 30H26Q14 30 14 18ZM28 2H32V24H28Z' },
+  mask: { d: 'M4 16Q30 6 56 16Q58 36 44 42Q36 44 30 36Q24 44 16 42Q2 36 4 16Z', l: 'M12 24Q18 20 24 25M36 25Q42 20 48 24' },
   bone: { d: `M14 18 18 14 46 42 42 46Z${circ(13, 13, 5)}${circ(19, 9, 4)}${circ(47, 47, 5)}${circ(51, 41, 4)}M42 14 46 18 18 46 14 42Z${circ(47, 13, 5)}${circ(13, 47, 5)}`, rule: 'nonzero' },
 };
 
@@ -84,7 +91,7 @@ export const aspectColor = (a) => ASPECTS[a]?.color || '#9db8cb';
 export function artDefs() {
   const grad = (id, stops, radial = true) => s(radial ? 'radialGradient' : 'linearGradient', radial ? { id, cx: '50%', cy: '38%', r: '75%' } : { id, x1: 0, y1: 0, x2: 0, y2: 1 },
     stops.map(([o, c]) => s('stop', { offset: o, 'stop-color': c })));
-  const SKY = { ember: ['#6b2a1c', '#1d0d12'], frost: ['#2b5a7a', '#0b1726'], grove: ['#28512e', '#0b1910'], storm: ['#3e2f6e', '#0f0b22'], radiant: ['#7a5a1e', '#1f170a'], umbral: ['#4a1f4f', '#120914'] };
+  const SKY = { ember: ['#6b2a1c', '#1d0d12'], frost: ['#2b5a7a', '#0b1726'], grove: ['#28512e', '#0b1910'], storm: ['#3e2f6e', '#0f0b22'], radiant: ['#7a5a1e', '#1f170a'], umbral: ['#4a1f4f', '#120914'], tide: ['#13505a', '#071419'] };
   return s('svg', { class: 'relic-defs', width: 0, height: 0, 'aria-hidden': 'true', focusable: 'false' }, s('defs', null,
     Object.entries(SKY).map(([a, [c1, c2]]) => grad('rb-sky-' + a, [['0%', c1], ['100%', c2]])),
     Object.entries(ASPECTS).map(([a, x]) => grad('rb-fig-' + a, [['0%', '#ffffff'], ['55%', x.color], ['100%', x.color]], false)),
@@ -102,12 +109,27 @@ function scenery(aspect, h) {
     case 'storm': return [s('path', { d: 'M0 22Q12 12 24 20Q36 8 50 18Q64 10 76 20Q90 12 100 20V0H0Z', fill: '#1a1238', opacity: 0.9 }), s('path', { d: `M${70 + j(3, 20)} 18 ${64 + j(3, 20)} 34 ${70 + j(3, 20)} 34 ${62 + j(3, 20)} 50`, stroke: col, fill: 'none', 'stroke-width': 1.2, opacity: 0.8 })];
     case 'radiant': return [...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => s('path', { d: `M50 30L${50 + 80 * Math.cos(i * 0.785 + (h % 10) / 10)} ${30 + 80 * Math.sin(i * 0.785 + (h % 10) / 10)}`, stroke: '#ffe9a8', 'stroke-width': 5, opacity: 0.08 }))];
     case 'umbral': return [s('circle', { cx: 18 + j(2, 64), cy: 14, r: 9, fill: '#f0d9ff', opacity: 0.18 }), s('path', { d: 'M0 60Q25 50 50 58T100 56V70H0Z', fill: '#2a1030', opacity: 0.8 })];
+    case 'tide': return [s('path', { d: `M0 54Q12 ${46 + j(2, 6)} 25 54T50 54T75 54T100 52V70H0Z`, fill: '#0a3a3f', opacity: 0.9 }), s('path', { d: 'M0 60Q15 55 30 60T60 60T100 58', stroke: col, fill: 'none', 'stroke-width': 1, opacity: 0.5 }), ...[0, 1, 2, 3].map((i) => s('circle', { cx: 8 + j(i * 5, 84), cy: 8 + j(i * 3, 36), r: 0.6 + (i % 2) * 0.6, fill: '#c9fff6', opacity: 0.6 }))];
     default: return [];
   }
 }
 
+// Local WebP plates share a decoded bitmap across cards in the same set.
+function painted(id, cssClass, ratio) {
+  const pos = portraits.get(id);
+  if (!pos) return null;
+  const cell = 256;
+  const height = cell / ratio;
+  const x = pos.cell % 5 * cell;
+  const y = Math.floor(pos.cell / 5) * cell + (cell - height) / 2;
+  return s('svg', { class: cssClass, viewBox: [x, y, cell, height].join(' '), preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' },
+    s('image', { href: './art/cards/plate-' + pos.sheet + '.webp', width: cell * 5, height: cell * 4 }));
+}
+
 // Full illustration for a card art window (viewBox 100 x 70).
 export function cardArt(c, { small = false } = {}) {
+  const art = painted(c.id, 'relic-art', 100 / 70);
+  if (art) return art;
   const h = hashOf(c.id);
   const m = MOTIFS[c.art] || MOTIFS.star;
   const col = aspectColor(c.aspect);
@@ -135,6 +157,8 @@ export function cardArt(c, { small = false } = {}) {
 
 // Round portrait for minions on the board and for heroes.
 export function portrait(c) {
+  const art = painted(c.id, 'relic-portrait', 1);
+  if (art) return art;
   const m = MOTIFS[c.art] || MOTIFS.star;
   return s('svg', { viewBox: '0 0 60 60', class: 'relic-portrait', 'aria-hidden': 'true', focusable: 'false' },
     s('circle', { cx: 30, cy: 30, r: 30, fill: `url(#rb-sky-${c.aspect})` }),
@@ -145,6 +169,7 @@ export function portrait(c) {
 }
 
 // Hero crest for rivals and the player.
-export function crest(aspect, motif) {
-  return portrait({ aspect, art: motif });
+export function crest(aspect, motif, signature) {
+  const heroes = { radiant: 'knight', grove: 'giant', storm: 'owl', ember: 'pyrewitch', frost: 'warden', umbral: 'lynx', tide: 'skyserpent' };
+  return portrait({ id: signature || heroes[aspect], aspect, art: motif });
 }

@@ -1,14 +1,21 @@
+import { localImage } from './painted-art.js';
 // Block Fit: touch UI for the rules engine in blockfit-core.js.
 import * as core from './blockfit-core.js';
 import { h, icon, haptic } from '../ui.js';
 import { createLoop } from '../loop.js';
 import { gameTop, hud, overlay, mmss } from './common.js';
+import { store } from '../store.js';
+import { THEMES, STAT_KEYS, isUnlocked, recordGame } from './blockfit-themes.js';
 
-const COLORS = [null, '#38e1ff', '#ffd23f', '#b388ff', '#5af78e', '#ff5d73', '#5b8cff', '#ff9f43'];
+const loadStats = () => Object.fromEntries(Object.entries(STAT_KEYS).map(([k, key]) => [k, store.pref('blockfit', key, 0)]));
+const saveStats = (st) => { for (const [k, key] of Object.entries(STAT_KEYS)) store.setPref('blockfit', key, st[k] || 0); };
 
 export function mount(root, ctx) {
-  const classic = ctx.game.id === 'classic';
-  const g = core.createGame(Date.now() & 0x7fffffff, classic);
+  let mode = store.pref('blockfit', 'mode', 0) === 1 ? 'timed' : 'marathon';
+  let stats = loadStats();
+  let theme = THEMES.find((x) => x.id === THEMES[Math.round(store.pref('blockfit', 'th', 0))]?.id && isUnlocked(x, stats)) || THEMES[0];
+  let COLORS = [null, ...theme.colors];
+  let g = core.createGame(Date.now() & 0x7fffffff, mode);
   let state = 'ready'; // ready | play | paused | over
   let dirty = true;
   let lastSig = '';
@@ -20,11 +27,12 @@ export function mount(root, ctx) {
   let bannerTimer = 0;
   let pauseOv = null;
 
+  const glassworks = localImage('covers/blockfit', () => { dirty = true; });
   const score = hud('Score');
   const level = hud('Level', '1');
-  const time = hud(classic ? 'Time' : 'Left', classic ? '0:00' : mmss(core.TIME_LIMIT_MS));
+  const time = hud('Time', '0:00');
   const top = gameTop({
-    title: classic ? 'Classic Blocks' : 'Block Fit',
+    title: 'Block Fit',
     onMenu: () => openPause(),
     right: h('div', { class: 'hud-row' }, score.el, level.el, time.el),
   });
@@ -89,16 +97,14 @@ export function mount(root, ctx) {
     sh.addColorStop(1, 'rgba(0,0,0,.32)');
     g2.fillStyle = sh;
     g2.fill();
-    // inner face
-    g2.beginPath();
-    g2.roundRect(px * 0.22, px * 0.22, px * 0.56, px * 0.56, r * 0.6);
-    g2.fillStyle = 'rgba(255,255,255,.12)';
-    g2.fill();
-    // gloss
-    g2.beginPath();
-    g2.ellipse(px * 0.36, px * 0.27, px * 0.18, px * 0.08, -0.5, 0, Math.PI * 2);
-    g2.fillStyle = 'rgba(255,255,255,.45)';
-    g2.fill();
+    // Four cut-glass facets meet at the off-centre highlight.
+    const corners = [[.10,.10],[.90,.10],[.90,.90],[.10,.90]];
+    const shades = ['#ffffff83','#ffffff19','#1811245c','#ffffff39'];
+    corners.forEach(([x,y], index) => {
+      const next = corners[(index + 1) % 4];
+      g2.beginPath(); g2.moveTo(x * px, y * px); g2.lineTo(next[0] * px, next[1] * px);
+      g2.lineTo(.41 * px, .38 * px); g2.closePath(); g2.fillStyle = shades[index]; g2.fill();
+    });
     g2.lineWidth = Math.max(1, px * 0.05);
     g2.strokeStyle = 'rgba(0,0,0,.35)';
     g2.beginPath();
@@ -159,11 +165,16 @@ export function mount(root, ctx) {
     // board
     const bx0 = pad;
     const well = c2.createLinearGradient(0, boardTop, 0, boardTop + cell * core.ROWS);
-    well.addColorStop(0, '#0d1220');
-    well.addColorStop(1, '#151b2e');
+    well.addColorStop(0, theme.well[0]);
+    well.addColorStop(1, theme.well[1]);
     c2.fillStyle = well;
     c2.fillRect(bx0, boardTop, cell * core.COLS, cell * core.ROWS);
-    c2.fillStyle = 'rgba(255,255,255,0.05)';
+    if (glassworks.complete && glassworks.naturalWidth) {
+      c2.globalAlpha = .12;
+      c2.drawImage(glassworks, bx0, boardTop, cell * core.COLS, cell * core.ROWS);
+      c2.globalAlpha = 1;
+    }
+    c2.fillStyle = 'rgba(255,255,255,0.09)';
     for (let x = 1; x < core.COLS; x++) c2.fillRect(bx0 + x * cell, boardTop, 1, cell * core.ROWS);
     for (let y = 1; y < core.ROWS; y++) c2.fillRect(bx0, boardTop + y * cell, cell * core.COLS, 1);
     for (let y = 0; y < core.ROWS; y++) {
@@ -291,12 +302,17 @@ export function mount(root, ctx) {
     }
     score.set(g.score.toLocaleString());
     level.set(g.level);
-    time.set(mmss(classic ? g.elapsed : core.TIME_LIMIT_MS - g.elapsed));
+    time.set(mmss(g.timed ? core.TIME_LIMIT_MS - g.elapsed : g.elapsed));
     if (g.over) end();
   }
   const loop = createLoop(frame, ctx.fps);
 
-  function start() {
+  function start(m) {
+    mode = m;
+    store.setPref('blockfit', 'mode', m === 'timed' ? 1 : 0);
+    g = core.createGame(Date.now() & 0x7fffffff, m);
+    time.el.querySelector('i').textContent = g.timed ? 'Left' : 'Time';
+    lastSig = '';
     state = 'play';
     loop.start();
     dirty = true;
@@ -306,11 +322,18 @@ export function mount(root, ctx) {
     state = 'over';
     loop.stop();
     draw();
+    const rec = recordGame(stats, g);
+    stats = rec.stats;
+    saveStats(stats);
     ctx.finish({
       score: g.score,
       level: g.level,
       completed: g.reason === 'time' || g.pieces >= 25,
-      extra: [`Rows cleared: ${g.lines}`, `Best combo: ×${g.bestCombo || 0}`, `Twists handled: ${g.twistsSeen}`, g.reason === 'topout' ? 'The stack reached the top' : 'Time ran out'],
+      extra: [
+        `${g.timed ? 'Timed' : 'Marathon'} · rows cleared: ${g.lines}${g.quads ? ` · four-row clears: ${g.quads}` : ''}`,
+        g.reason === 'topout' ? 'The stack reached the top' : 'Time ran out',
+        ...rec.unlocked.map((x) => `New colour theme unlocked: ${x.name}`),
+      ],
     });
   }
   function openPause() {
@@ -445,15 +468,37 @@ export function mount(root, ctx) {
   layout();
   draw();
 
+  // Start menu: pick a mode and a colour theme. Locked themes show what unlocks them.
+  function themePicker() {
+    const chips = THEMES.map((x, k) => {
+      const open = isUnlocked(x, stats);
+      const b = h('button', { type: 'button', class: 'bf-theme' + (x === theme ? ' on' : ''), disabled: !open, 'aria-pressed': x === theme ? 'true' : 'false', 'aria-label': open ? `${x.name} theme` : `${x.name} theme, locked: ${x.need.text}`,
+        onclick: () => {
+          theme = x; COLORS = [null, ...x.colors]; store.setPref('blockfit', 'th', k);
+          for (const c of chips) { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); }
+          dirty = true; draw();
+        } },
+        h('span', { class: 'bf-swatch' }, x.colors.slice(0, 5).map((c) => h('i', { style: { background: open ? c : '#3a3f52' } }))),
+        h('b', null, x.name), open ? null : h('small', null, '🔒 ' + x.need.text));
+      return b;
+    });
+    return h('div', { class: 'bf-themes' }, chips);
+  }
   overlay(el, {
-    title: classic ? 'Classic Blocks' : 'Block Fit',
+    title: 'Block Fit',
     body: h(
       'div',
       { class: 'howto' },
-      h('p', null, classic ? 'Clear rows until the stack reaches the top. No timer or twists.' : 'Fit the falling shapes into complete rows. You have three minutes.'),
-      h('ul', null, h('li', null, 'Drag sideways to move, tap to rotate.'), h('li', null, 'Flick down to drop. Hold a finger low to fall faster.'), h('li', null, 'The buttons below do the same things.'), classic ? null : h('li', null, 'From level 2, a red frame means a twist is active. Watch the banner and adapt.')),
+      h('p', null, 'Classic falling blocks. Complete rows to clear them; the speed rises every 10 rows.'),
+      h('ul', null, h('li', null, 'Drag sideways to move, tap to rotate, flick down to drop.'), h('li', null, 'The buttons below do the same. Hold keeps a piece for later.'), h('li', null, 'Timed: score as much as you can in three minutes.')),
+      h('p', { class: 'fine' }, `Best score ${stats.best.toLocaleString()} · best timed ${stats.timed.toLocaleString()} · ${stats.lines} rows cleared in total`),
+      h('strong', null, 'Colour theme'),
+      themePicker(),
     ),
-    buttons: [{ label: 'Start', kind: 'primary', onclick: start }],
+    buttons: [
+      { label: 'Timed · 3 min', onclick: () => start('timed') },
+      { label: 'Marathon', kind: 'primary', onclick: () => start('marathon') },
+    ],
   });
 
   return {

@@ -2,12 +2,13 @@
 // Card IDs are permanent save keys: never rename or remove one. Add new cards at the end of a list.
 //
 // Card shape:
-//   { id, name, type:'unit'|'spell', cost, rarity, aspect, art, set,
+//   { id, name, type:'unit'|'spell', cost, rarity, aspect, art, set ('origin' | 'astral' | 'tidal'),
 //     atk, hp, kw:[keywords], sp (spellpower), target (targeting rule), on:{ trigger: [effects] },
 //     boss (stage index whose first clear unlocks it), token (not collectible) }
 // Triggers: play (Arrival / spell effect), death (Farewell), dusk (end of your turn),
 //           dawn (start of your turn), cast (Spellbound: after you cast a spell), ally (Rally: you summon another minion)
 // Effects:  { do, n, to, card, atk, hp, kw, times }   (see cards-rules.js `resolve`)
+//           do: damage heal draw summon buff armor destroy grant ramp freeze silence bounce gain
 
 export const KEYWORDS = {
   taunt: { name: 'Taunt', text: 'Enemy minions must attack this first.' },
@@ -16,6 +17,14 @@ export const KEYWORDS = {
   ward: { name: 'Ward', text: 'Ignores the first damage it would take.' },
   drain: { name: 'Drain', text: 'Combat damage this deals also heals your hero.' },
   venom: { name: 'Venom', text: 'Destroys any minion it damages in combat.' },
+  stealth: { name: 'Stealth', text: 'Cannot be attacked or targeted by the enemy until it attacks.' },
+  twin: { name: 'Twinstrike', text: 'Can attack twice each turn.' },
+};
+// Effect terms explained in the field guide.
+export const TERMS = {
+  freeze: { name: 'Freeze', text: 'A frozen minion cannot attack during its next turn.' },
+  silence: { name: 'Silence', text: 'Removes a minion’s keywords, Spellpower and card text. Its stats stay.' },
+  bounce: { name: 'Return', text: 'Sends a minion back to its owner’s hand with its original stats. Tokens vanish; a full hand burns it.' },
 };
 export const TRIGGERS = {
   play: { name: 'Arrival', text: 'Happens when you play the card from your hand.' },
@@ -31,7 +40,8 @@ export const ASPECTS = {
   grove: { name: 'Grove', color: '#7ee07a', text: 'Swarm: summons, Rally and buffs.' },
   storm: { name: 'Storm', color: '#b99bff', text: 'Spells: Spellpower, Spellbound and card draw.' },
   radiant: { name: 'Radiant', color: '#ffd76a', text: 'Protection: Ward, healing and Dawn.' },
-  umbral: { name: 'Umbral', color: '#d06bd6', text: 'Attrition: Venom, Drain and Farewell.' },
+  umbral: { name: 'Umbral', color: '#d06bd6', text: 'Attrition: Venom, Drain, Stealth and Farewell.' },
+  tide: { name: 'Tide', color: '#3fd6c6', text: 'Tempo: Freeze, return to hand and extra cards.' },
 };
 export const RARITIES = ['common', 'rare', 'epic', 'legendary'];
 
@@ -45,6 +55,10 @@ const armor = (n) => ({ do: 'armor', n });
 const destroy = (to = 'target') => ({ do: 'destroy', to });
 const grant = (kw, to = 'target') => ({ do: 'grant', kw, to });
 const ramp = (n = 1) => ({ do: 'ramp', n });
+const freeze = (to = 'target') => ({ do: 'freeze', to });
+const silence = (to = 'target') => ({ do: 'silence', to });
+const bounce = (to = 'target') => ({ do: 'bounce', to });
+const gain = (card, n = 1) => ({ do: 'gain', card, n });
 
 // ---- builders ----
 // Original V4 cards keep their exact IDs, stats and legacy fields (keyword / effect / power).
@@ -60,12 +74,12 @@ const legacySpell = (id, name, cost, rarity, art, effect, power, aspect) => ({
   kw: [], on: { play: LEGACY_FX[effect](power) }, target: effect === 'damage' ? 'foe' : null,
 });
 const unit = (id, name, cost, atk, hp, rarity, aspect, art, o = {}) => ({
-  id, name, cost, atk, hp, rarity, aspect, art, type: 'unit', set: 'astral',
+  id, name, cost, atk, hp, rarity, aspect, art, type: 'unit', set: o.set || 'astral',
   kw: o.kw || [], on: o.on || {}, target: o.target || null, ...(o.sp ? { sp: o.sp } : {}), ...(o.boss != null ? { boss: o.boss } : {}),
   keyword: o.kw?.length ? KEYWORDS[o.kw[0]].name : '',
 });
 const spell = (id, name, cost, rarity, aspect, art, fx, target = null, o = {}) => ({
-  id, name, cost, rarity, aspect, art, type: 'spell', set: 'astral', kw: [], on: { play: fx }, target,
+  id, name, cost, rarity, aspect, art, type: 'spell', set: o.set || 'astral', kw: [], on: { play: fx }, target,
   ...(o.boss != null ? { boss: o.boss } : {}),
 });
 const token = (id, name, cost, atk, hp, aspect, art, kw = [], plural) => ({
@@ -116,6 +130,9 @@ export const TOKENS = [
   token('bonerat', 'Bone Rat', 1, 1, 1, 'umbral', 'rat'),
   token('skeleton', 'Skeleton', 2, 2, 2, 'umbral', 'skull'),
   token('emberling', 'Emberling', 1, 2, 1, 'ember', 'flame', ['charge']),
+  token('shade', 'Shade', 1, 1, 1, 'umbral', 'mask', ['stealth']),
+  token('construct', 'Construct', 2, 2, 2, 'radiant', 'tower', ['taunt']),
+  token('tidespawn', 'Tidespawn', 1, 1, 2, 'tide', 'shell'),
 ];
 
 // Astral set: archetype cards added after V4. Boss exclusives carry `boss` (unlocked by that realm's first clear).
@@ -206,12 +223,93 @@ export const ASTRAL = [
   unit('hollowking', 'The Hollow King', 9, 7, 7, 'legendary', 'umbral', 'crown', { kw: ['drain'], on: { play: [dmg(4, 'foeMinions')] }, boss: 11 }),
 ];
 
+// Tidal set (4.2): the Tide aspect, Stealth, Twinstrike, Freeze, Silence, Return and card generation for every aspect,
+// and the Act III exclusives. Same rules as the Astral set; IDs are permanent.
+const tu = (id, name, cost, atk, hp, rarity, aspect, art, o = {}) => unit(id, name, cost, atk, hp, rarity, aspect, art, { ...o, set: 'tidal' });
+const ts = (id, name, cost, rarity, aspect, art, fx, target = null, o = {}) => spell(id, name, cost, rarity, aspect, art, fx, target, { ...o, set: 'tidal' });
+export const TIDAL = [
+  // Tide: tempo
+  tu('gull', 'Saltwind Gull', 1, 2, 1, 'common', 'tide', 'wing', { kw: ['rush'] }),
+  tu('tidecrab', 'Tidepool Crab', 1, 1, 2, 'common', 'tide', 'shell', { target: 'foeMinion', on: { play: [freeze()] } }),
+  ts('riptide', 'Riptide Bolt', 1, 'common', 'tide', 'wave', [freeze(), draw(1)], 'foeMinion'),
+  tu('reefwarden', 'Reef Warden', 2, 2, 3, 'common', 'tide', 'shell', { kw: ['taunt'] }),
+  tu('sprayeel', 'Spray Eel', 2, 3, 2, 'common', 'tide', 'serpent', { kw: ['rush'] }),
+  ts('tidalsurge', 'Tidal Surge', 2, 'common', 'tide', 'wave', [bounce(), draw(1)], 'myMinion'),
+  tu('brinescout', 'Brine Scout', 3, 2, 3, 'common', 'tide', 'anchor', { on: { play: [gain('spark')] } }),
+  tu('kelpguard', 'Kelp Guardian', 4, 3, 6, 'common', 'tide', 'trident', { kw: ['taunt'] }),
+  tu('pearldiver', 'Pearl Diver', 2, 2, 2, 'rare', 'tide', 'shell', { on: { death: [gain('riptide')] } }),
+  ts('undertow', 'Undertow', 2, 'rare', 'tide', 'wave', [bounce()], 'foeMinion'),
+  tu('tidecaller', 'Tide Caller', 3, 2, 4, 'rare', 'tide', 'trident', { on: { cast: [freeze('randomFoeMinion')] } }),
+  tu('mistsiren', 'Mistcloak Siren', 3, 3, 2, 'rare', 'tide', 'wing', { kw: ['stealth'], on: { dusk: [freeze('randomFoeMinion')] } }),
+  ts('whirlpool', 'Whirlpool', 4, 'rare', 'tide', 'wave', [dmg(1, 'foeMinions'), freeze('foeMinions')]),
+  tu('abyssquid', 'Abyssal Squid', 5, 4, 6, 'epic', 'tide', 'tentacle', { on: { play: [freeze('foeMinions')] } }),
+  ts('maelstrom', 'Maelstrom', 6, 'epic', 'tide', 'wave', [bounce('allMinions')]),
+  tu('coralcolossus', 'Coral Colossus', 6, 5, 7, 'epic', 'tide', 'golem', { kw: ['taunt'], on: { death: [summon('tidespawn', 2)] } }),
+  tu('nerissa', 'Nerissa, Pearl Oracle', 6, 4, 5, 'legendary', 'tide', 'eye', { sp: 1, on: { play: [gain('riptide', 2)] } }),
+  tu('thalassa', 'Thalassa, the Deep', 8, 6, 9, 'legendary', 'tide', 'tentacle', { kw: ['taunt'], on: { play: [bounce('foeMinions')] } }),
+
+  // Ember: Twinstrike and ambush
+  tu('flickerimp', 'Flicker Imp', 1, 1, 2, 'common', 'ember', 'imp', { kw: ['twin'] }),
+  tu('twinblade', 'Twinblade Duelist', 3, 2, 3, 'common', 'ember', 'blade', { kw: ['twin'] }),
+  tu('smokeassassin', 'Smoke Assassin', 2, 3, 1, 'rare', 'ember', 'mask', { kw: ['stealth'] }),
+  tu('cindertotem', 'Cinder Totem', 3, 0, 4, 'epic', 'ember', 'torch', { on: { dusk: [dmg(1, 'foeMinions')] } }),
+  tu('ravager', 'Molten Ravager', 5, 4, 4, 'epic', 'ember', 'boar', { kw: ['twin', 'rush'] }),
+  tu('kaz', 'Kaz, Ember Twin', 6, 4, 3, 'legendary', 'ember', 'dragon', { kw: ['twin', 'charge'] }),
+
+  // Frost: Freeze
+  ts('frostbite', 'Frostbite', 1, 'common', 'frost', 'snow', [dmg(1), freeze()], 'foeMinion'),
+  ts('glacialshell', 'Glacial Shell', 3, 'common', 'frost', 'crystal', [armor(5), draw(1)]),
+  tu('icewarden', 'Ice Warden', 3, 2, 4, 'rare', 'frost', 'shield', { kw: ['taunt'], target: 'foeMinion', on: { play: [freeze()] } }),
+  tu('rimeelem', 'Rime Elemental', 4, 3, 5, 'rare', 'frost', 'crystal', { on: { dusk: [freeze('randomFoeMinion')] } }),
+  ts('blizzard', 'Blizzard', 6, 'epic', 'frost', 'snow', [dmg(2, 'foeMinions'), freeze('foeMinions')]),
+
+  // Grove: ambush and growth
+  tu('prowler', 'Thicket Prowler', 2, 2, 2, 'common', 'grove', 'wolf', { kw: ['stealth'] }),
+  tu('grovetender', 'Grove Tender', 2, 1, 3, 'common', 'grove', 'sprout', { on: { ally: [heal(1)] } }),
+  tu('briarlurker', 'Briar Lurker', 4, 4, 3, 'rare', 'grove', 'rose', { kw: ['stealth'], on: { death: [summon('sapling')] } }),
+  ts('overgrowth', 'Overgrowth', 4, 'rare', 'grove', 'tree', [summon('sapling', 3), buff(1, 0, 'myMinions')]),
+  tu('antlers', 'Ancient Antlers', 6, 5, 5, 'epic', 'grove', 'horn', { on: { play: [summon('spiritwolf', 2)] } }),
+
+  // Storm: Silence and spell generation
+  ts('hush', 'Hush', 1, 'common', 'storm', 'scroll', [silence()], 'anyMinion'),
+  ts('forkedbolt', 'Forked Bolt', 4, 'common', 'storm', 'bolt', [dmg(2), dmg(2, 'randomFoeMinion')], 'foe'),
+  tu('runescribe', 'Rune Scribe', 2, 1, 3, 'rare', 'storm', 'scroll', { on: { cast: [gain('spark')] } }),
+  tu('arcweaver', 'Arc Weaver', 3, 3, 3, 'rare', 'storm', 'orb', { target: 'foeMinion', on: { play: [silence()] } }),
+  tu('djinn', 'Thunder Djinn', 6, 5, 5, 'epic', 'storm', 'storm', { on: { play: [gain('bolt', 2)] } }),
+  tu('quillon', 'Quillon, Grand Arcanist', 5, 3, 5, 'legendary', 'storm', 'eye', { sp: 2, on: { play: [silence('foeMinions')] } }),
+
+  // Radiant: cleansing and twin blades
+  tu('purifier', 'Purifier', 3, 3, 2, 'common', 'radiant', 'halo', { target: 'anyMinion', on: { play: [silence()] } }),
+  ts('vigil', 'Solemn Vigil', 4, 'common', 'radiant', 'chalice', [draw(2), heal(4)]),
+  tu('beacon', 'Beacon Keeper', 2, 1, 4, 'rare', 'radiant', 'tower', { on: { dawn: [buff(1, 1, 'randomMyMinion')] } }),
+  ts('lightward', 'Lightward', 3, 'rare', 'radiant', 'shield', [grant('ward', 'myMinions')]),
+  tu('twinsun', 'Twin Sun Paladin', 5, 3, 5, 'epic', 'radiant', 'sun', { kw: ['twin', 'ward'] }),
+
+  // Umbral: Stealth
+  tu('cutthroat', 'Veiled Cutthroat', 1, 2, 1, 'common', 'umbral', 'mask', { kw: ['stealth'] }),
+  ts('nightmantle', 'Night Mantle', 1, 'common', 'umbral', 'mask', [buff(2, 0), grant('stealth')], 'myMinion'),
+  tu('whisperer', 'Grave Whisperer', 3, 2, 3, 'rare', 'umbral', 'skull', { on: { death: [summon('shade', 2)] } }),
+  ts('banshee', 'Banshee Wail', 4, 'rare', 'umbral', 'bat', [silence('foeMinions'), dmg(1, 'foeMinions')]),
+  tu('hollowassassin', 'Hollow Assassin', 4, 3, 3, 'epic', 'umbral', 'mask', { kw: ['stealth', 'venom'] }),
+  tu('velkyra', 'Velkyra, Veil Queen', 6, 5, 5, 'legendary', 'umbral', 'crown', { kw: ['stealth', 'drain'], on: { dusk: [summon('shade')] } }),
+
+  // Act III signature relics. Craftable only after that realm's first clear.
+  tu('krakenmaw', 'Krakenmaw', 7, 6, 8, 'legendary', 'tide', 'tentacle', { kw: ['taunt'], on: { dusk: [bounce('randomFoeMinion')] }, boss: 12 }),
+  tu('twinfang', 'Varrok’s Twinfang', 5, 3, 4, 'legendary', 'ember', 'blade', { kw: ['twin', 'charge'], on: { play: [dmg(1, 'foeMinions')] }, boss: 13 }),
+  tu('veilmother', 'Mother of Veils', 6, 4, 6, 'legendary', 'umbral', 'spider', { kw: ['stealth'], on: { dusk: [summon('shade', 2)] }, boss: 14 }),
+  tu('codex', 'The Silent Codex', 4, 2, 5, 'legendary', 'storm', 'scroll', { sp: 2, on: { play: [silence('foeMinions'), draw(1)] }, boss: 15 }),
+  tu('glacius', 'Glacius Prime', 8, 7, 9, 'legendary', 'frost', 'crystal', { kw: ['taunt'], on: { play: [freeze('foeMinions'), armor(5)] }, boss: 16 }),
+  tu('architect', 'The Eternal Architect', 9, 8, 8, 'legendary', 'radiant', 'tower', { kw: ['ward', 'taunt'], on: { play: [summon('construct', 2)], dawn: [heal(4)] }, boss: 17 }),
+];
+
 // Hero powers: once per turn. The player unlocks more by clearing realms (`unlock` = clears needed).
 export const POWERS = {
   kindle: { id: 'kindle', name: 'Kindle', cost: 2, target: 'foe', fx: [dmg(1)], unlock: 0 },
   bulwark: { id: 'bulwark', name: 'Bulwark', cost: 2, target: null, fx: [armor(2)], unlock: 2 },
   sprout: { id: 'sprout', name: 'Sprout', cost: 2, target: null, fx: [summon('sapling')], unlock: 3 },
   insight: { id: 'insight', name: 'Insight', cost: 2, target: null, fx: [draw(1), dmg(2, 'hero')], unlock: 5 },
+  chill: { id: 'chill', name: 'Chill', cost: 2, target: 'foeMinion', fx: [freeze()], unlock: 8 },
+  shroud: { id: 'shroud', name: 'Shroud', cost: 2, target: 'myMinion', fx: [buff(1, 0), grant('stealth')], unlock: 14 },
   // Rival-only powers
   dragonfire: { id: 'dragonfire', name: 'Dragonfire', cost: 2, target: null, fx: [dmg(2, 'foeHero')], rival: true },
   frostbind: { id: 'frostbind', name: 'Frostbind', cost: 2, target: null, fx: [armor(2)], rival: true },
@@ -219,6 +317,12 @@ export const POWERS = {
   arcfork: { id: 'arcfork', name: 'Arc Fork', cost: 2, target: null, fx: [dmg(1, 'randomFoe', 2)], rival: true },
   benediction: { id: 'benediction', name: 'Benediction', cost: 2, target: 'myMinion', fx: [buff(1, 1)], rival: true },
   gravecall: { id: 'gravecall', name: 'Grave Call', cost: 2, target: null, fx: [summon('bonerat'), heal(1)], rival: true },
+  tidepull: { id: 'tidepull', name: 'Tidepull', cost: 2, target: null, fx: [dmg(1, 'randomFoeMinion'), freeze('randomFoeMinion')], rival: true },
+  twinfang: { id: 'twinfang', name: 'Ember Spawn', cost: 2, target: null, fx: [summon('emberling')], rival: true },
+  veilcall: { id: 'veilcall', name: 'Veil Call', cost: 2, target: null, fx: [summon('shade')], rival: true },
+  hush: { id: 'hush', name: 'Quieting Word', cost: 2, target: null, fx: [silence('randomFoeMinion'), draw(1), dmg(1, 'hero')], rival: true },
+  rimebind: { id: 'rimebind', name: 'Rimebind', cost: 2, target: null, fx: [freeze('randomFoeMinion'), armor(1)], rival: true },
+  construct: { id: 'construct', name: 'Assemble', cost: 2, target: null, fx: [summon('construct')], rival: true },
 };
 
 // Starter deck: the first ten original cards, two copies each (unchanged from V4).
@@ -260,4 +364,61 @@ export const BOSSES = [
   { act: 2, name: 'Malachar, Night Sovereign', title: 'The Hollow Moon', hp: 40, reward: 'hollowking', ai: 4, power: 'gravecall', aspect: 'umbral',
     blurb: 'The final sovereign. Venom, Drain and Farewell in perfect order.',
     deck: repeat([['gloomspore', 2], ['duskbat', 2], ['bogspider', 2], ['cryptcrawler', 2], ['siphon', 2], ['nightstalker', 2], ['soulreaver', 2], ['miasma', 1], ['barrowlich', 2], ['colossus', 1], ['eclipse', 1], ['morvane', 1]]) },
+  // Act III: the Drowned Stars (4.2). Built around the Tidal set; each sovereign guards an exclusive relic.
+  { act: 3, name: 'Corsair Queen Maren', title: 'The Sunken Fleet', hp: 32, reward: 'krakenmaw', ai: 4, power: 'tidepull', aspect: 'tide',
+    blurb: 'Freezes your best attackers and sends them back to your hand. Wide boards beat her tempo.',
+    deck: repeat([['tidecrab', 2], ['reefwarden', 2], ['sprayeel', 2], ['riptide', 2], ['tidecaller', 2], ['kelpguard', 2], ['mistsiren', 1], ['brinescout', 1], ['whirlpool', 1], ['abyssquid', 1], ['gull', 1], ['coralcolossus', 2], ['nerissa', 1]]) },
+  { act: 3, name: 'Varrok, Twinblade', title: 'The Forge of Echoes', hp: 40, reward: 'twinfang', ai: 4, power: 'twinfang', aspect: 'ember',
+    blurb: 'Every blade strikes twice. Taunt walls and Freeze blunt the onslaught.',
+    deck: repeat([['smokeassassin', 2], ['wisp', 2], ['twinblade', 2], ['kindler', 2], ['blazelancer', 2], ['firebrand', 2], ['ravager', 2], ['magmabrute', 2], ['pyrewitch', 1], ['drake', 1], ['ignis', 1], ['kaz', 1]]) },
+  { act: 3, name: 'The Veiled Mother', title: 'Gloaming Hollow', hp: 42, reward: 'veilmother', ai: 4, power: 'veilcall', aspect: 'umbral',
+    blurb: 'Her brood hides in Stealth until it strikes. Sweeping spells find what targeting cannot.',
+    deck: repeat([['cutthroat', 2], ['prowler', 2], ['nightmantle', 1], ['siphon', 1], ['whisperer', 2], ['nightstalker', 2], ['briarlurker', 2], ['soulreaver', 2], ['banshee', 1], ['hollowassassin', 2], ['barrowlich', 1], ['colossus', 1], ['velkyra', 1]]) },
+  { act: 3, name: 'Archivist Quell', title: 'The Silent Library', hp: 44, reward: 'codex', ai: 4, power: 'hush', aspect: 'storm',
+    blurb: 'Silences your best minions and buries you in spells. Plain, sturdy minions shrug off her words.',
+    deck: repeat([['galesprite', 2], ['familiar', 2], ['runescribe', 2], ['scholar', 2], ['arcweaver', 2], ['lash', 2], ['forkedbolt', 2], ['stormadept', 2], ['skyserpent', 2], ['djinn', 1], ['quillon', 1]]) },
+  { act: 3, name: 'Queen Isolde, the Still', title: 'The Frozen Meridian', hp: 44, reward: 'glacius', ai: 4, power: 'rimebind', aspect: 'frost',
+    blurb: 'Nothing moves in her court. Charge, Rush and direct damage act before the frost lands.',
+    deck: repeat([['snowsentry', 2], ['frostbite', 2], ['glacierguard', 2], ['icewarden', 2], ['frostlance', 1], ['glacialshell', 2], ['rimeelem', 2], ['tundrabear', 2], ['hoarfrost', 1], ['blizzard', 1], ['warden', 1], ['wyrm', 1], ['boreas', 1]]) },
+  { act: 3, name: 'The Architect', title: 'The Clockwork Zenith', hp: 48, reward: 'architect', ai: 4, power: 'construct', aspect: 'radiant',
+    blurb: 'The last sovereign builds walls of warded Constructs. Silence and Venom bring them down.',
+    deck: repeat([['acolyte', 2], ['lumensquire', 2], ['reefwarden', 2], ['purifier', 2], ['beacon', 2], ['sunward', 2], ['kelpguard', 1], ['vigil', 1], ['lightward', 1], ['twinsun', 2], ['abyssquid', 1], ['champion', 1], ['aurelia', 1]]) },
+  // Wandering rivals (act 0): repeatable duels outside the campaign, open after two realm clears. No relic; gold,
+  // a first-win pack and Heroic difficulty. Each mixes two aspects so you meet many styles.
+  { act: 0, name: 'Ilsa Cinderquill', title: 'Spellfire Duelist', hp: 26, reward: null, ai: 1, power: 'kindle', aspect: 'ember',
+    blurb: 'Cheap burn and quick spells from Ember and Storm.',
+    deck: repeat([['cinderimp', 2], ['fox', 2], ['spark', 2], ['firebrand', 2], ['familiar', 2], ['bolt', 2], ['scholar', 2], ['kindler', 2], ['blazelancer', 2], ['lash', 1], ['volley', 1]]) },
+  { act: 0, name: 'Warden Oswin', title: 'The Bastion', hp: 30, reward: null, ai: 2, power: 'bulwark', aspect: 'frost',
+    blurb: 'Frost and Radiant walls. Patient, armored and hard to break.',
+    deck: repeat([['snowsentry', 2], ['acolyte', 2], ['guard', 2], ['lumensquire', 2], ['glacierguard', 2], ['knight', 2], ['sanctumhealer', 2], ['sunward', 2], ['hoarfrost', 1], ['golem', 1], ['warden', 1], ['nova', 1]]) },
+  { act: 0, name: 'Mother Wrenna', title: 'Rot and Root', hp: 30, reward: null, ai: 2, power: 'gravecall', aspect: 'grove',
+    blurb: 'Grove and Umbral swarms that come back when they die.',
+    deck: repeat([['mossling', 2], ['gloomspore', 2], ['seedkeeper', 2], ['cryptcrawler', 2], ['bogspider', 2], ['thornback', 2], ['packcaller', 2], ['siphon', 2], ['eldertreant', 2], ['colossus', 1], ['briarwitch', 1]]) },
+  { act: 0, name: 'Corin Tidecaller', title: 'The Tempo Tide', hp: 30, reward: null, ai: 3, power: 'arcfork', aspect: 'tide',
+    blurb: 'Storm and Tide tempo: freeze, bounce and draw.',
+    deck: repeat([['gull', 2], ['tidecrab', 2], ['galesprite', 2], ['riptide', 2], ['sprayeel', 2], ['scholar', 2], ['tidecaller', 2], ['undertow', 2], ['lash', 2], ['abyssquid', 1], ['skyserpent', 1]]) },
+  { act: 0, name: 'Vex the Reckless', title: 'Blood Rush', hp: 28, reward: null, ai: 2, power: 'dragonfire', aspect: 'umbral',
+    blurb: 'All-in aggression from Ember and Umbral. Stealthy, fast and fragile.',
+    deck: repeat([['duskbat', 2], ['fox', 2], ['cutthroat', 2], ['ashhound', 2], ['smokeassassin', 2], ['nightstalker', 2], ['rider', 2], ['blazelancer', 2], ['soulreaver', 2], ['barrowlich', 1], ['drake', 1]]) },
+  { act: 0, name: 'Sister Amaryll', title: 'The Sacred Grove', hp: 30, reward: null, ai: 2, power: 'benediction', aspect: 'radiant',
+    blurb: 'Radiant blessings on Grove minions. Buffed boards that heal.',
+    deck: repeat([['acolyte', 2], ['seedkeeper', 2], ['aegis', 2], ['verdant', 2], ['grovetender', 2], ['daybreak', 2], ['packcaller', 2], ['sunward', 2], ['wildrally', 1], ['oak', 1], ['sanctuary', 1], ['oakheart', 1]]) },
+  { act: 0, name: 'Captain Morra', title: 'Deep Freeze', hp: 32, reward: null, ai: 3, power: 'frostbind', aspect: 'tide',
+    blurb: 'Tide and Frost lock your board down while Taunts hold the line.',
+    deck: repeat([['tidecrab', 2], ['frostbite', 2], ['reefwarden', 2], ['snowsentry', 2], ['riptide', 2], ['icewarden', 2], ['kelpguard', 2], ['rimeelem', 2], ['frostlance', 1], ['whirlpool', 1], ['tundrabear', 1], ['coralcolossus', 1]]) },
+  { act: 0, name: 'The Pale Scribe', title: 'The Hex Library', hp: 30, reward: null, ai: 3, power: 'hush', aspect: 'storm',
+    blurb: 'Umbral and Storm curses: silences, drains and sweeps.',
+    deck: repeat([['duskbat', 2], ['hush', 2], ['bargain', 2], ['familiar', 2], ['bogspider', 2], ['arcweaver', 2], ['siphon', 2], ['soulreaver', 2], ['miasma', 1], ['banshee', 1], ['skyserpent', 1], ['barrowlich', 1]]) },
+  { act: 0, name: 'Hask Ashpaw', title: 'Wildfire', hp: 28, reward: null, ai: 1, power: 'sprout', aspect: 'grove',
+    blurb: 'Ember and Grove: a fast, burning swarm.',
+    deck: repeat([['fox', 2], ['mossling', 2], ['ashhound', 2], ['seedkeeper', 2], ['thornback', 2], ['rootcall', 2], ['kindler', 2], ['flickerimp', 2], ['blazelancer', 2], ['wildrally', 1], ['magmabrute', 1]]) },
+  { act: 0, name: 'Lady Coralie', title: 'Moonwater', hp: 32, reward: null, ai: 3, power: 'benediction', aspect: 'tide',
+    blurb: 'Radiant and Tide: warded minions and a hand that never runs dry.',
+    deck: repeat([['acolyte', 2], ['gull', 2], ['lumensquire', 2], ['pearldiver', 2], ['halostrike', 2], ['brinescout', 2], ['sanctumhealer', 2], ['tidecaller', 2], ['nova', 1], ['champion', 1], ['abyssquid', 1], ['nerissa', 1]]) },
+  { act: 0, name: 'Old Skarn', title: 'Grave Winter', hp: 32, reward: null, ai: 4, power: 'rimebind', aspect: 'frost',
+    blurb: 'Frost and Umbral attrition. He rarely makes a mistake.',
+    deck: repeat([['snowsentry', 2], ['gloomspore', 2], ['frostbite', 2], ['cryptcrawler', 2], ['glacierguard', 2], ['nightstalker', 2], ['frostlance', 2], ['soulreaver', 2], ['shatter', 1], ['blizzard', 1], ['colossus', 1], ['morvane', 1]]) },
+  { act: 0, name: 'The Curator', title: 'The Hall of Relics', hp: 34, reward: null, ai: 4, power: 'insight', aspect: 'storm',
+    blurb: 'A collector’s deck of famous relics from every aspect.',
+    deck: repeat([['wisp', 2], ['knight', 2], ['lynx', 2], ['oracle', 2], ['griffin', 2], ['twinblade', 2], ['arcweaver', 2], ['ravager', 1], ['ignis', 1], ['champion', 1], ['phoenix', 1], ['leviathan', 1], ['eclipse', 1]]) },
 ];

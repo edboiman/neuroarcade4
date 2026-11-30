@@ -2,15 +2,16 @@
 import { h, s, icon, haptic, toast, fmtNum } from './ui.js';
 import { GAMES } from './registry.js';
 import { store } from './store.js';
-import { ROTATION_IDS, rotation, overdue, streak, weeklySeries, weekDelta, daysUntil, sessionsInWeek, weekStart } from './weekly.js';
-import { gameArt } from './art.js';
+import { rotation, weeklySeries, weekDelta, sessionsInWeek, weekStart, dayStreak, sessionsThisWeek } from './weekly.js';
+
 
 export function mountHub(root, ctx) {
   const now = Date.now();
   const sessions = store.sessions();
   const rot = rotation(sessions, now);
-  const st = streak(sessions, now);
-  const due = overdue(sessions, now);
+  const days = dayStreak(sessions, now);
+  const weekCount = sessionsThisWeek(sessions, now);
+  const due = []; // no overdue reminders: the weekly rotation is not a requirement any more
   const dueText = (x) => (x.never ? 'Not played yet' : `Not played in ${x.days} days`);
   const checkedInThisWeek = store.checkins().some((c) => c.t >= rot.weekStart);
   // Open on the most overdue game, else the first one not yet played this week.
@@ -26,35 +27,17 @@ export function mountHub(root, ctx) {
   );
 
   // ---- top strip ----
-  const clock = h('span', { class: 'hub-clock' });
-  const left = daysUntil(rot.nextWeek, now);
-  const rotationLabel = rot.complete
-    ? 'Rotation complete'
-    : `${rot.playedCount} of ${ROTATION_IDS.length} rotation games played this week`;
+
   const top = h(
     'header',
     { class: 'hub-top' },
+    h('div', { class: 'arc-brand' }, h('img', {src: './icons/icon-192.png', alt: '', width: 32, height: 32}), 'Neuro Arcade'),
     h(
       'div',
-      { class: 'rotation', role: 'group', 'aria-label': 'Weekly rotation progress' },
-      h(
-        'div',
-        { class: 'rot-segs' },
-        GAMES.filter(g=>ROTATION_IDS.includes(g.id)).map((g) =>
-          h('span', {
-            class: 'rot-seg' + (rot.counts[g.id] > 0 ? ' done' : ''),
-            style: { '--a': g.accent },
-            title: g.name + (rot.counts[g.id] > 0 ? ' played' : ' not played yet'),
-          }),
-        ),
-      ),
-      h(
-        'span',
-        { class: 'rot-text' },
-        rotationLabel + (rot.complete ? '' : `, ${left} ${left === 1 ? 'day' : 'days'} left`) + (st > 0 ? `, ${st}-week streak` : ''),
-      ),
+      { class: 'rotation', role: 'status', 'aria-label': 'Activity' },
+      h('span', { class: 'rot-text' }, `${weekCount} ${weekCount === 1 ? 'session' : 'sessions'} this week` + (days > 0 ? ` · ${days}-day streak` : '')),
     ),
-    clock,
+
   );
 
   // ---- carousel ----
@@ -74,12 +57,12 @@ export function mountHub(root, ctx) {
           else scrollTo(i);
         },
       },
-      h('div', { class: 'card-art' }, gameArt(g)),
+      h('div', { class: 'card-art' }, h('img', { src: './art/covers/' + g.id + '.webp', alt: '', decoding: 'async', draggable: 'false' })),
       h(
         'div',
         { class: 'card-meta' },
         h('span', { class: 'card-tag' }, g.tag),
-        h('strong', { class: 'card-name' }, g.name),
+        h('h1', { class: 'card-name' }, g.name),
       ),
       played ? h('span', { class: 'card-badge', 'aria-label': 'Played this week' }, icon('check', 18)) : null,
       late ? h('span', { class: 'card-due' }, dueText(late)) : null,
@@ -94,7 +77,6 @@ export function mountHub(root, ctx) {
 
   // ---- info panel ----
   const info = {
-    name: h('h1', { class: 'info-name' }),
     blurb: h('p', { class: 'info-blurb' }),
     trains: h('p', { class: 'info-trains' }),
     stat: h('p', { class: 'info-stat' }),
@@ -106,7 +88,7 @@ export function mountHub(root, ctx) {
     'section',
     { class: 'hub-info', 'aria-live': 'polite' },
     dots,
-    info.name,
+
     info.blurb,
     info.trains,
     info.quick,
@@ -129,15 +111,7 @@ export function mountHub(root, ctx) {
     dockBtn('sliders', 'Settings', 'settings', ctx.updateReady()),
   );
 
-  const names = due.map((x) => GAMES.find((g) => g.id === x.id).name);
-  const warn = due.length
-    ? h('p', { class: 'hub-warn', role: 'status' }, icon('alert', 16),
-        h('span', null, names.length === ROTATION_IDS.length
-          ? 'Welcome back. Every game is due a turn, so start with any of them.'
-          : names.length === 1
-          ? `${names[0]} hasn't been played in a week or more.`
-          : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} haven't been played in a week or more.`))
-    : null;
+  const warn = null;
   const library = h('select', {class:'library-select', 'aria-label':'Choose any game', onchange:e=>{focus=Number(e.target.value);scrollTo(focus,'auto');render();}}, GAMES.map((g,i)=>h('option',{value:i},g.name)));
   const el = h('div', { class: 'screen hub' + (warn ? ' has-warn' : '') }, backdrop, top, library, warn, stage, infoEl, dock);
   root.append(el);
@@ -167,7 +141,7 @@ export function mountHub(root, ctx) {
   function render() {
     const g = GAMES[focus];
     library.value = String(focus);
-    info.name.textContent = g.name;
+
     info.blurb.textContent = g.blurb;
     info.trains.textContent = 'Exercises: ' + g.trains.join(', ');
     info.stat.textContent = weekStat(g);
@@ -235,16 +209,8 @@ export function mountHub(root, ctx) {
       enter(focus);
     }
   }
-  function tickClock() {
-    clock.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  }
-
   track.addEventListener('scroll', onScroll, { passive: true });
   track.addEventListener('keydown', onKey);
-  tickClock();
-  const clockTimer = setInterval(() => {
-    if (!document.hidden) tickClock();
-  }, 30000);
   render();
   requestAnimationFrame(() => {
     measure();
@@ -254,7 +220,7 @@ export function mountHub(root, ctx) {
 
   return {
     destroy() {
-      clearInterval(clockTimer);
+
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', measure);
     },

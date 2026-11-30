@@ -8,15 +8,15 @@
 import { ORIGIN } from './cards-data.js';
 import { cpuStep as aiStep } from './cards-ai.js';
 
-export { KEYWORDS, TRIGGERS, ASPECTS, RARITIES, POWERS, TOKENS, BOSSES, STARTER, ORIGIN, ASTRAL } from './cards-data.js';
+export { KEYWORDS, TRIGGERS, TERMS, ASPECTS, RARITIES, POWERS, TOKENS, BOSSES, STARTER, ORIGIN, ASTRAL, TIDAL } from './cards-data.js';
 export {
-  ALL, CATALOG, HAND_MAX, BOARD_MAX, MANA_MAX, PLAYER_HP, hasKw, alive, canAttack, battle, mulligan, draw, targetsFor, targets,
+  ALL, CATALOG, HAND_MAX, BOARD_MAX, MANA_MAX, PLAYER_HP, HEROIC_HP, trig, hasKw, alive, canAttack, battle, mulligan, draw, targetsFor, targets,
   attackTargets, spellpower, endTurn, playInfo, play, attack, powerInfo, heroPower, forfeit, legalActions, applyAction, clone,
   snapshot, restore, effectText, rulesText, powerText, validDeckIds, processDeaths,
 } from './cards-rules.js';
 export { TIERS, chooseAction, evaluate, findLethal, tierFor, MAX_ACTIONS_PER_TURN } from './cards-ai.js';
 export {
-  PRICE, SALVAGE, PACK_PRICE, PACK_SIZE, PACK_ODDS, WELCOME_PACKS, ACT1, ACT2, PROFILE_VERSION, WIN_PACK_EVERY, copyLimit, collectible,
+  PRICE, SALVAGE, PACK_PRICE, PACK_SIZE, PACK_ODDS, WELCOME_PACKS, ACT1, ACT2, ACT3, CAMPAIGN, WILD, WILD_UNLOCK, isWild, wildGold, heroicOpen, PROFILE_VERSION, WIN_PACK_EVERY, copyLimit, collectible,
   clears, stageOpen, stageCleared, craftable, powersFor, inPacks, profile, mergeSaves, craft, buyPack, openPack, firstClearGold,
   replayGold, reward, beginDuel, settleDuel, deckProblems, autoFill, discovered,
 } from './cards-profile.js';

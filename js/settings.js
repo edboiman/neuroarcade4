@@ -1,7 +1,6 @@
 import { h, icon, modal, toast } from './ui.js';
 import { acquireProfileWriter, store } from './store.js';
 import { VERSION } from './version.js';
-import { OVERDUE_DAYS } from './weekly.js';
 
 export function mountSettings(root, ctx) {
   const offlineLine = h('p', { class: 'fine' }, 'Offline: checking…');
@@ -101,13 +100,14 @@ export function mountSettings(root, ctx) {
         toggle('saver', 'Battery saver', 'Caps animation at 30 frames per second and lowers graphics resolution. On by default.'),
         toggle('sound', 'Sound', 'Game tones and small effects.'),
         toggle('haptics', 'Vibration', 'Short buzzes on swipes and game events.'),
+        toggle('shake', 'Screen shake', 'Camera movement when your hunter takes damage.'),
         toggle('reduce', 'Reduce motion', 'Removes screen transitions and card animation.'),
       ),
       h(
         'section',
         { class: 'block' },
-        h('h2', null, 'Weekly rotation'),
-        h('p', { class: 'fine' }, `Play each of the five original rotation games at least once every week. If a game goes ${OVERDUE_DAYS} days or more without a turn, the home screen shows a reminder. All other games are optional for the rotation. A session counts when you finish it or play for at least a minute.`),
+        h('h2', null, 'Play your way'),
+        h('p', { class: 'fine' }, 'There is no weekly schedule or reminder. Play any game whenever you like. A session is saved to Progress when you finish it or play for at least a minute.'),
       ),
       h(
         'section',

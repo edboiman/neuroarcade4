@@ -1,36 +1,23 @@
 // All games. Game code is loaded on demand, so the home screen starts fast.
+// Retired in 4.2 by the owner: Lingo (cafe), Deep Delve (dungeon), Classic Blocks (classic). Their saved
+// history stays in storage (see RETIRED_IDS in weekly.js); never reuse those IDs for a different game.
 export const GAMES = [
-  { id: 'relics', name: 'Relicbound', tag: 'Collectible card RPG', blurb: 'Duel twelve rival mages across two acts, open relic packs, collect 103 cards and build a 20-card deck.', trains: ['Planning', 'Resource management', 'Strategy'], accent: '#e6b56d', accent2: '#a668e8', rgb: '230,181,109', load: () => import('./games/cards.js') },
+  { id: 'relics', name: 'Relicbound', tag: 'Collectible card RPG', blurb: 'Duel eighteen rival mages across three acts, take on wandering challengers, open relic packs and build a 20-card deck from 160 cards.', trains: ['Planning', 'Resource management', 'Strategy'], accent: '#e6b56d', accent2: '#a668e8', rgb: '230,181,109', load: () => import('./games/cards.js') },
+  { id: 'ranch', name: 'Gloop Ranch', tag: 'Creature ranch', blurb: 'Vacuum up bouncy gloops, build pens, gardens and coops, and sell the gems your herd makes. Breed hybrids, play the market and keep the Murk out.', trains: ['Planning', 'Resource management', 'Spatial awareness'], accent: '#ff9ccf', accent2: '#7ed957', rgb: '255,156,207', load: () => import('./games/ranch.js') },
+  { id: 'conquest', name: 'Dominion', tag: 'Grand strategy', blurb: 'Conquer a hex world of six continents. Harvest resources, build forts and camps, trade war cards and outwit up to three rival empires.', trains: ['Strategy', 'Probability', 'Planning'], accent: '#6ab8ff', accent2: '#e0ae63', rgb: '106,184,255', load: () => import('./games/conquest.js') },
+  { id: 'memory', name: 'Mind Vault', tag: 'Memory gym', blurb: 'Four memory drills that grow with you: shifting pairs, sequence span, spot the change and symbol recall. Earn stars to open deeper vaults.', trains: ['Visual memory', 'Working memory', 'Attention'], accent: '#d19bff', accent2: '#6d93ff', rgb: '209,155,255', load: () => import('./games/memory.js') },
+  { id: 'echo', name: 'Echo Grid', tag: 'Working memory', blurb: 'A marker glides around a grid, one step per beat. Spot when its square or colour repeats from N steps back. No flashing; the level adapts every round.', trains: ['Working memory', 'Focus', 'Updating'], accent: '#5ef0d6', accent2: '#7b6bff', rgb: '94,240,214', load: () => import('./games/echo.js') },
+  { id: 'cup', name: 'Orbit Cup', tag: 'Physics brain teaser', blurb: 'Bend a ball through gravity wells, bumpers and portals into the cup. Later sectors hide the flight path, so you must picture it.', trains: ['Spatial reasoning', 'Mental simulation', 'Problem solving'], accent: '#73e9bf', accent2: '#338fcc', rgb: '115,233,191', load: () => import('./games/cup.js') },
   {
     id: 'blockfit',
     name: 'Block Fit',
     tag: 'Shape puzzle',
-    blurb: 'Fit falling shapes into tight rows. Every so often the rules twist, and you have to adapt.',
+    blurb: 'Classic falling blocks with ghost, hold and next. Play endless Marathon or a three-minute Timed run, and unlock new colour themes as you beat milestones.',
     trains: ['Planning', 'Mental flexibility', 'Spatial reasoning'],
     accent: '#ffc83d',
     accent2: '#ff7a18',
     rgb: '255,200,61',
     load: () => import('./games/blockfit.js'),
-  },
-  {
-    id: 'cafe',
-    name: 'Lingo',
-    tag: 'Learn a language',
-    blurb: 'Spanish, French or German from zero. Learn a few words, then use them on the job: café, shop, home, station, plane or hotel.',
-    // shortcuts on the home screen: jump straight into one scenario (order matches lingo-scenes.js)
-    quick: [
-      { icon: '☕', label: 'Café', pref: 'scene', value: 0 },
-      { icon: '🛍️', label: 'Shop', pref: 'scene', value: 1 },
-      { icon: '🏠', label: 'Home', pref: 'scene', value: 2 },
-      { icon: '🚆', label: 'Station', pref: 'scene', value: 3 },
-      { icon: '✈️', label: 'Flight', pref: 'scene', value: 4 },
-      { icon: '🛎️', label: 'Hotel', pref: 'scene', value: 5 },
-    ],
-    trains: ['Language learning', 'Memory', 'Quick decisions'],
-    accent: '#c58bff',
-    accent2: '#7c5cff',
-    rgb: '183,148,255',
-    load: () => import('./games/cafe.js'),
   },
   {
     id: 'survivor',
@@ -54,21 +41,6 @@ export const GAMES = [
     rgb: '53,230,160',
     load: () => import('./games/estate.js'),
   },
-  {
-    id: 'dungeon',
-    name: 'Deep Delve',
-    tag: 'Memory dungeon',
-    blurb: 'Study each floor, including its hidden spikes, then cross it in the dark from memory. Fight monsters on your terms.',
-    trains: ['Spatial memory', 'Navigation', 'Planning ahead'],
-    accent: '#4db4ff',
-    accent2: '#2a7dff',
-    rgb: '77,180,255',
-    load: () => import('./games/dungeon.js'),
-  },
-  { id: 'conquest', name: 'Dominion', tag: 'Territory conquest', blurb: 'Reinforce, roll dice, and conquer 24 regions against two CPU factions.', trains: ['Strategy', 'Probability', 'Planning'], accent: '#6ab8ff', accent2: '#e0ae63', rgb: '106,184,255', load: () => import('./games/conquest.js') },
-  { id: 'classic', name: 'Classic Blocks', tag: 'Falling-block arcade', blurb: 'Traditional endless falling-block play with no timer or rule twists.', trains: ['Spatial reasoning', 'Planning'], accent: '#67dfff', accent2: '#aa85ff', rgb: '103,223,255', load: () => import('./games/blockfit.js') },
-  { id: 'cup', name: 'Orbit Cup', tag: 'Physics puzzle', blurb: 'Adjust the angle and power to land a ball in a cup across eight stages.', trains: ['Spatial reasoning', 'Problem solving'], accent: '#73e9bf', accent2: '#338fcc', rgb: '115,233,191', load: () => import('./games/cup.js') },
-  { id: 'memory', name: 'Mind Vault', tag: 'Memory match', blurb: 'Match hidden symbols across three difficulty levels.', trains: ['Visual memory', 'Attention'], accent: '#d19bff', accent2: '#6d93ff', rgb: '209,155,255', load: () => import('./games/memory.js') },
 ];
 
 export const byId = (id) => GAMES.find((g) => g.id === id);

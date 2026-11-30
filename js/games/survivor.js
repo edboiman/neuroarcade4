@@ -1,3 +1,4 @@
+import { localImage } from './painted-art.js';
 // Holiday Horde: canvas UI for the engine in survivor-core.js.
 import * as core from './survivor-core.js';
 import { THEMES, themeForDate } from './survivor-themes.js';
@@ -62,6 +63,7 @@ export function mount(root, ctx) {
   }
   // a faint world-anchored ground texture (speckles and soft patches), built once per theme and scale
   let ground = null;
+  const masonry = localImage('terrain/crypt', () => { ground = null; });
   function groundTexture(sx, sy) {
     const key = theme.id + '|' + scale + '|' + dpr;
     if (!ground || ground.key !== key) {
@@ -71,6 +73,11 @@ export function mount(root, ctx) {
       cv.width = cv.height = px;
       const g = cv.getContext('2d');
       const pal = paletteFor(theme.id).prop;
+      if (theme.id === 'gothic' && masonry.complete && masonry.naturalWidth) {
+        g.globalAlpha = .62;
+        g.drawImage(masonry, 0, 0, px, px);
+        g.globalAlpha = 1;
+      }
       let seed = 7;
       const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       for (let i = 0; i < 9; i++) {
@@ -138,7 +145,7 @@ export function mount(root, ctx) {
     const hero = run.hero;
     let sx = 0;
     let sy = 0;
-    if (hurtTimer > 0) {
+    if (hurtTimer > 0 && !store.settings().reduce && store.settings().shake !== false) {
       sx = (Math.random() - 0.5) * 4;
       sy = (Math.random() - 0.5) * 4;
     }

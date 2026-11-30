@@ -2,7 +2,7 @@
 import { h, s, icon, fmtNum, fmtDay, fmtTime } from './ui.js';
 import { GAMES } from './registry.js';
 import { store } from './store.js';
-import { rotation, streak, weeklySeries, weekDelta, weekComplete, weekStart, shiftWeek, sessionsInWeek } from './weekly.js';
+import { rotation, weeklySeries, weekDelta, weekStart, shiftWeek, sessionsInWeek, dayStreak, counted } from './weekly.js';
 
 // Line chart that breaks at weeks with no data.
 export function lineChart(values, { w = 300, hgt = 90, color = '#4db4ff', pad = 8, label = 'Trend', fillOpacity = 0.14 } = {}) {
@@ -52,14 +52,14 @@ export function mountStats(root, ctx) {
   const now = Date.now();
   const sessions = store.sessions();
   const rot = rotation(sessions, now);
-  const st = streak(sessions, now);
+  const st = dayStreak(sessions, now);
   const total = sessions.length;
 
   const tile = (value, label) => h('div', { class: 'tile' }, h('strong', null, String(value)), h('span', null, label));
   const tiles = h(
     'div',
     { class: 'tiles' },
-    tile(st, st === 1 ? 'week streak' : 'week streak'),
+    tile(st, st === 1 ? 'day streak' : 'day streak'),
     tile(GAMES.reduce((n, g) => n + rot.counts[g.id], 0), 'sessions this week'),
     tile(total, 'sessions in total'),
   );
@@ -69,11 +69,12 @@ export function mountStats(root, ctx) {
   for (let i = 7; i >= 0; i--) weeks.push(shiftWeek(weekStart(now), -i));
   const hist = h(
     'div',
-    { class: 'rot-hist', role: 'img', 'aria-label': 'Rotation history for the last 8 weeks' },
+    { class: 'rot-hist', role: 'img', 'aria-label': 'Sessions played in each of the last 8 weeks' },
     weeks.map((wk, i) => {
       const cur = i === weeks.length - 1;
-      const done = weekComplete(sessions, wk);
-      const any = sessionsInWeek(sessions, wk).length > 0;
+      const n = sessionsInWeek(sessions, wk).filter(counted).length;
+      const done = n >= 5;
+      const any = n > 0;
       return h(
         'div',
         { class: 'rh' + (done ? ' done' : any ? ' part' : '') + (cur ? ' cur' : '') },
@@ -185,7 +186,7 @@ export function mountStats(root, ctx) {
       'div',
       { class: 'page-body' },
       tiles,
-      h('section', { class: 'block' }, h('h2', null, 'Weekly rotation'), hist, h('p', { class: 'fine' }, rot.complete ? 'This week is complete.' : 'Still to play this week: ' + rot.remaining.map((id) => GAMES.find((g) => g.id === id).name).join(', ') + '.')),
+      h('section', { class: 'block' }, h('h2', null, 'Activity'), hist, h('p', { class: 'fine' }, 'A filled week has five or more sessions. There is no schedule to keep: play what you enjoy.')),
       h('section', { class: 'block' }, h('h2', null, 'Games, week over week'), h('div', { class: 'rows' }, rows)),
       checkSection,
     ),

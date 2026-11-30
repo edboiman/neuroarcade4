@@ -1,0 +1,89 @@
+/* Each local cover follows the registered game ID. */
+.game[data-game="relics"] { --cover: url("../art/covers/relics.webp"); }
+.game[data-game="ranch"] { --cover: url("../art/covers/ranch.webp"); }
+.game[data-game="conquest"] { --cover: url("../art/covers/conquest.webp"); }
+.game[data-game="memory"] { --cover: url("../art/covers/memory.webp"); }
+.game[data-game="echo"] { --cover: url("../art/covers/echo.webp"); }
+.game[data-game="cup"] { --cover: url("../art/covers/cup.webp"); }
+.game[data-game="blockfit"] { --cover: url("../art/covers/blockfit.webp"); }
+.game[data-game="survivor"] { --cover: url("../art/covers/survivor.webp"); }
+.game[data-game="estate"] { --cover: url("../art/covers/estate.webp"); }
+:root { --bg:#101a19; --panel:#192725; --panel-2:#233431; --panel-3:#2a403a; --text:#faf4e6; --muted:#b6c5bc; --line:#42534b; }
+.hub {background:#111d1a; overflow-y:auto;}
+.hub .hub-backdrop { background:repeating-linear-gradient(125deg,transparent 0 11px,#e7d8b707 11px 12px); }
+.hub .bd {background:none;}
+.arc-brand {display:flex;align-items:center;gap:9px;font: bold clamp(20px,5vw,30px)/1 Georgia,serif;letter-spacing:-.045em;color:#ffedcd}
+.arc-brand img {border-radius:8px;}
+.hub-top {padding:calc(14px + var(--sat)) max(5vw,var(--sar)) 12px; border-bottom:1px solid #64726466;}
+.rot-text {font-size:.73rem;text-align:right;color:#cad5ca;}
+.hub .library-select {align-self:center;width:min(90%,660px);margin:12px auto;min-height:42px;color:#e8eadd;background:#243730;border:1px solid #657467;border-radius:5px;}
+.hub .track {--cw:min(86vw,470px);--gap:12px;}
+.hub .hub-stage {min-height:190px;}
+.hub .card {border-radius:8px; height:min(100%,520px);box-shadow:none;transform:scale(.94);border:1px solid #988968;}
+.hub .card.is-focus {transform:none;border-color:#d8bd88;}
+.hub .card.is-focus::after {box-shadow:inset 0 0 0 4px #0c191040,inset 0 0 0 5px #f8ebcc68;}
+.card-art img {display:block;width:100%;height:100%;object-fit:cover;}
+.hub .card-meta {position:absolute;inset:auto 0 0;padding:60px 20px 20px;background:linear-gradient(transparent,#07100ceb 82%);}
+.hub .card-name {color:#fff6e3;font: bold clamp(32px,9vw,55px)/1 Georgia,serif;letter-spacing:-.04em;}
+.hub .card-tag,.relic-kicker {background:none;border:0;padding:0;color:#f4dbaa;text-transform:uppercase;letter-spacing:.16em;font-size:.66rem;font-weight:700;}
+.hub-info {max-width:510px;padding-top:10px;gap:7px;}
+.hub .dots {margin:0 0 3px;gap:5px;}
+.hub .dot {width:12px;height:3px;border-radius:0;}
+.hub .dot.on {background:#ecc88d;transform:none;}
+.info-blurb {font-size:.92rem;line-height:1.45;min-height:0;color:#e5e9dd;}
+.hub .play-btn,.btn.primary {background:#e7c186;color:#17241c;border-radius:5px;box-shadow:inset 0 -2px #8e754e;}
+.hub-dock {border-top:1px solid #64726466;background:#111d1a;}
+.hub .dock-ico {width:36px;height:32px;border:0;background:none;box-shadow:none;}
+.dock-btn {min-height:44px;}
+.arc-header,.game-top {background:#162621;border-bottom:1px solid #9a95603d;}
+.btn,.go-card,.arc-header .btn,.theme-chip,.rb-sheet,.modal {border-radius:8px;}
+.go-card,.rb-sheet,.modal {background:#192724;color:#fbefdc;border:1px solid #726d55;box-shadow:0 12px 36px #0007;}
+.arc-screen .relic-hero {background:linear-gradient(90deg,#10201cf5 2%,#10201cec 31%,#10201c70 84%),var(--cover) center 38%/cover;border-radius:5px;border:1px solid #a59b726b;color:#fff8eb;padding:20px;}
+.relic-hero h1,.go-card h2,.page-head h1,.rb-sheet h2 {font-family:Georgia,serif;letter-spacing:-.035em;}
+.arc-screen .relic-hero p {max-width:34em;color:#edf1df;text-shadow:0 1px 4px #000;}
+.game-overlay:is([aria-label="Block Fit"],[aria-label="Holiday Horde"],[aria-label="Tycoon Row"]) h2 {padding:34px 14px 10px;background:linear-gradient(transparent,#12221bef),var(--cover) center 40%/cover;border-radius:4px;}
+.rb-table {background:linear-gradient(#0c100fe6,#0d211ccb,#0c100fec),url('../art/covers/conquest.webp') center/cover;}
+.rb-row.enemy,.rb-row.ally {border-radius:4px;background:#18241a83;border:1px solid #c9a77766;}
+.rb-row.enemy {border-top:2px solid #b66a68;}
+.rb-row.ally {border-bottom:2px solid #5caa9b;}
+.rb-mid {background:#14211def;border-block:1px solid #b297674f;}
+.rcard {border-radius:6px;background:linear-gradient(150deg,color-mix(in srgb,var(--aspect) 22%,#222c23),#131d18 68%);box-shadow:inset 0 0 0 2px #080f0b,inset 0 0 0 3px #e6cd8e55,0 3px 8px #0008;}
+.rc-art {border-radius:3px;border-color:#dacda46b;}
+.rc-name {font-family:Georgia,serif;font-size:.88rem;color:#fff1cf;}
+.rcard.locked {filter:saturate(.55);}.rcard.locked .rc-art {opacity:.68;}
+.es-center {background:linear-gradient(#ffe8cba8,#f7e9d8d9 65%),url('../art/covers/estate.webp') center/cover;}
+.echo-body {background:linear-gradient(#061b17f7,#0c241ef0),url('../art/covers/echo.webp') center/cover;}
+.echo .echo-cell {background:repeating-linear-gradient(0deg,#0c211b 0 2px,#0f2821 2px 3px);border:1px solid #47715e;border-radius:5px;}
+.mv .arc-scroll:has(.mv-grid) {background:linear-gradient(#171322e8,#191724e6),url('../art/covers/memory.webp') center/cover;}
+.mv-grid {padding:8px;border:1px solid #92785f;border-radius:6px;background:#201c28;}
+.mv-tile:not(.up):not(.matched) {box-shadow:inset 0 0 0 3px #241f32,inset 0 0 0 4px #b9a48c77;}
+@media (min-width:760px) and (min-height:521px) {
+.hub {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;}
+.hub-top,.hub-dock {grid-column:1/-1;}
+.hub .library-select {grid-column:2;grid-row:2;max-width:440px;}
+.hub-stage {grid-column:1;grid-row:2/4;}
+.hub .track {--cw:min(45vw,460px);}
+.hub-info {grid-column:2;grid-row:3;align-self:center;}
+}
+@media (orientation:landscape) and (max-height:520px) {
+.hub {grid-template-rows:auto auto minmax(0,1fr) auto;}
+.hub .library-select {grid-column:2;grid-row:2;margin:4px auto;}
+.hub-stage {grid-row:2/5;}
+.hub .track {--cw:min(44vw,340px);}
+.hub-info {grid-column:2;grid-row:3;overflow-y:auto;justify-content:flex-start;}
+.hub-dock {grid-row:4;}
+}
+.rb-table {background:linear-gradient(#07100e22,#10130c25),url('../art/duel.webp') center/cover;}
+.rb-row.ally,.rb-row.enemy {background:#101b1738;}
+.rb-search {display:block;width:100%;padding:11px 14px;margin:10px 0;border-radius:5px;border:1px solid #718272;background:#10211d;color:#fcf5e7;font:inherit;}
+.rcard[data-rarity="legendary"] .rc-name {color:#ffdfa3;}
+.rcard[data-type="spell"] .rc-art {border-radius:28% 28% 4px 4px;}
+.mv .mv-tile:not(.up):not(.matched) {background:linear-gradient(#20172a65,#19142176),url('../art/covers/memory.webp') center/cover;color:transparent;}
+.echo-board {outline:1px solid #5c8572;outline-offset:3px;}
+.arc-screen.echo .echo-token {box-shadow:inset 0 0 0 3px #fff5,inset 0 -6px #0002;border-radius:7px;}
+.dom-num {paint-order:stroke;stroke:#17201c;stroke-width:2px;}
+.es-center .es-status,.es-center .es-feed {background:#f4ecdcdf;}
+
+.rb-power-picker summary {padding:12px 0;color:#f0d7aa;cursor:pointer;font-weight:700;}
+.rb-decklist .dl-name {display:flex;align-items:center;gap:9px;text-align:left;}
+.dl-name .relic-portrait {width:32px;height:32px;flex:none;border-radius:4px;}

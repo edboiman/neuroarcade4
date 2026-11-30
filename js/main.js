@@ -2,7 +2,7 @@
 import { store, acquireProfileWriter } from './store.js';
 import { h, clear, modal, toast, icon, fmtNum } from './ui.js';
 import { GAMES, byId } from './registry.js';
-import { rotation, weekStart, weekComplete, shiftWeek, streak, ROTATION_IDS, MIN_SESSION_SEC, OVERDUE_DAYS, overdue } from './weekly.js';
+import { weekStart, MIN_SESSION_SEC } from './weekly.js';
 import * as audio from './audio.js';
 import { fpsFor, dprFor } from './loop.js';
 
@@ -111,7 +111,7 @@ async function enterGame(id) {
   const g = byId(id);
   if (!g) return render('hub');
   const run = gameRun;
-  const host = h('div', { class: 'screen game', style: { '--a': g.accent, '--b': g.accent2, '--ar': g.rgb } });
+  const host = h('div', { class: 'screen game', dataset: { game: g.id }, style: { '--a': g.accent, '--b': g.accent2, '--ar': g.rgb } });
   app.append(host);
   const loading = h('div', { class: 'game-loading' }, 'Loading ' + g.name + '…');
   host.append(loading);
@@ -201,11 +201,8 @@ function showResults(g, result, durationSec) {
       c: !!result.completed,
     });
   }
-  const rot = rotation(store.sessions(), Date.now());
   const newBest = counts && score > prevBest && prevBest > 0;
   clear(app);
-  const stillDue = overdue(store.sessions(), Date.now()).map((x) => byId(x.id).name);
-  const needNames = rot.remaining.map((id) => byId(id).name);
   const panel = h(
     'div',
     { class: 'screen results', style: { '--a': g.accent, '--b': g.accent2, '--ar': g.rgb } },
@@ -218,14 +215,7 @@ function showResults(g, result, durationSec) {
         result.accuracy != null ? h('li', null, 'Accuracy: ' + Math.round(result.accuracy * 100) + '%') : null,
         (result.extra || []).map((t) => h('li', null, t)),
       ),
-      !counts ? h('p', { class: 'results-note' }, `That run was too short to count toward your week. Sessions need to be completed or last at least ${MIN_SESSION_SEC} seconds.`) : null,
-      counts
-        ? h('p', { class: 'results-rot' },
-            rot.complete
-              ? 'Weekly rotation complete. Nice variety.'
-              : `Weekly rotation: ${rot.playedCount} of ${ROTATION_IDS.length} played. Still to try: ${needNames.join(', ')}.`)
-        : null,
-      stillDue.length ? h('p', { class: 'results-note' }, `Not played in ${OVERDUE_DAYS}+ days: ${stillDue.join(', ')}.`) : null,
+      !counts ? h('p', { class: 'results-note' }, `That run was too short to save to your history. Sessions are saved when completed or after ${MIN_SESSION_SEC} seconds.`) : null,
       h('div', { class: 'results-actions' },
         h('button', { class: 'btn', type: 'button', onclick: () => history.back() }, 'Back to games'),
         h('button', { class: 'btn primary', type: 'button', onclick: () => render('game', { id: g.id }) }, 'Play again'),
@@ -300,42 +290,21 @@ function applyUpdate() {
   swReg.waiting.postMessage('SKIP_WAITING');
 }
 
-// ---------- week start / first run ----------
+// ---------- first run ----------
+// 4.3: no weekly gate or rotation. New players get one welcome; returning players go straight to the games.
 async function weeklyIntro() {
-  const now = Date.now();
-  const wk = weekStart(now);
+  const wk = weekStart(Date.now());
   const d = store.data;
   if (d.seenWeek === wk) return;
-  const sessions = store.sessions();
-  const firstRun = !d.onboarded && sessions.length === 0;
-  if (firstRun) {
+  if (!d.onboarded && store.sessions().length === 0) {
     await modal({
       title: 'Welcome to Neuro Arcade',
       body: h('div', { class: 'intro' },
-        h('p', null, 'Ten games, including a collectible card campaign and brain puzzles. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
-        h('p', null, `The weekly rotation: play each of the five original rotation games at least once every week. If a game goes ${OVERDUE_DAYS} days without a turn, the home screen will remind you. Varied practice is the point.`),
+        h('p', null, 'Nine games, including a collectible card campaign, a slime ranch, a grand-strategy war and brain trainers. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
+        h('p', null, 'Play whatever you like, as often as you like. Progress shows your scores week over week.'),
         h('p', { class: 'fine' }, 'Games are engaging mental exercise, not a medical treatment. Research on transfer to everyday thinking is mixed, so use the Check-in to see what changes for you.'),
       ),
-      actions: [{ label: 'Start the first week', value: true, kind: 'primary' }],
-      dismissible: false,
-    });
-  } else {
-    const last = shiftWeek(wk, -1);
-    const had = sessions.some((s) => s.t >= last && s.t < wk);
-    const done = weekComplete(sessions, last);
-    const st = streak(sessions, now);
-    const lastPlayed = ROTATION_IDS.filter((g) => sessions.some((s) => s.g === g && s.t >= last && s.t < wk && (s.c || s.d >= MIN_SESSION_SEC))).length;
-    await modal({
-      title: 'A new week begins',
-      body: h('div', { class: 'intro' },
-        h('p', null, !had
-          ? 'You did not play last week. This week, play all five rotation games at least once.'
-          : done
-            ? `Last week you played all five rotation games.${st > 0 ? ` That is a ${st}-week streak.` : ''}`
-            : `Last week you played ${lastPlayed} of 5 games. Start this week with the ones you missed.`),
-        h('p', null, 'Play the five original rotation games at least once to complete the rotation. All others are optional.'),
-      ),
-      actions: [{ label: 'Start the week', value: true, kind: 'primary' }],
+      actions: [{ label: 'Let’s play', value: true, kind: 'primary' }],
       dismissible: false,
     });
   }

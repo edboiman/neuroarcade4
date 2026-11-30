@@ -78,9 +78,27 @@ function spawn(g, forced) {
   }
 }
 
-export function createGame(seed = Date.now(), classic = false) {
+// Modes. `marathon` and `timed` are the 4.3 player modes (standard falling-block rules, a level every 10 rows,
+// no twists). `training` is the original Block Fit (3-minute timer, twists, easing when the stack is high) and
+// `classic` the old untimed mode; both stay for compatibility with saved results and tests.
+export const MODES = {
+  marathon: { timed: false, twists: false, ease: false, perLevel: 10 },
+  timed: { timed: true, twists: false, ease: false, perLevel: 10 },
+  training: { timed: true, twists: true, ease: true, perLevel: 6 },
+  classic: { timed: false, twists: false, ease: false, perLevel: 6 },
+};
+export function createGame(seed = Date.now(), mode = 'training') {
+  if (mode === true) mode = 'classic';
+  if (mode === false || !MODES[mode]) mode = 'training';
+  const M = MODES[mode];
   const g = {
-    classic,
+    mode,
+    classic: !M.timed && !M.twists,
+    timed: M.timed,
+    twists: M.twists,
+    ease: M.ease,
+    perLevel: M.perLevel,
+    quads: 0,
     rng: mulberry32(seed >>> 0),
     board: Array.from({ length: ROWS }, () => Array(COLS).fill(0)),
     bag: [],
@@ -119,8 +137,8 @@ export function stackHeight(board) {
 export function dropInterval(g) {
   let ms = Math.max(90, 850 * Math.pow(0.86, g.level - 1));
   const sh = stackHeight(g.board);
-  if (!g.classic && sh >= 17) ms *= 1.8;
-  else if (!g.classic && sh >= 14) ms *= 1.4;
+  if (g.ease && sh >= 17) ms *= 1.8;
+  else if (g.ease && sh >= 14) ms *= 1.4;
   return g.soft ? Math.min(ms, 45) : ms;
 }
 
@@ -136,7 +154,7 @@ function touch(g) {
 export function tick(g, dtMs) {
   if (g.over) return;
   g.elapsed += dtMs;
-  if (!g.classic && g.elapsed >= TIME_LIMIT_MS) {
+  if (g.timed && g.elapsed >= TIME_LIMIT_MS) {
     g.elapsed = TIME_LIMIT_MS;
     g.over = true;
     g.reason = 'time';
@@ -253,7 +271,8 @@ function lock(g) {
     const pts = [0, 100, 300, 500, 800][cleared] * g.level + (g.combo > 1 ? 50 * (g.combo - 1) * g.level : 0);
     g.score += pts;
     g.lines += cleared;
-    g.level = 1 + Math.floor(g.lines / 6);
+    g.level = 1 + Math.floor(g.lines / g.perLevel);
+    if (cleared === 4) g.quads++;
     g.bestCombo = Math.max(g.bestCombo || 0, g.combo);
     g.events.push({ type: 'clear', n: cleared, rows, pts, combo: g.combo });
   } else g.combo = 0;
@@ -263,7 +282,7 @@ function lock(g) {
       g.events.push({ type: 'twistEnd' });
       g.twist = null;
     }
-  } else if (!g.classic && g.level >= 2 && g.pieces >= g.nextTwistAt) {
+  } else if (g.twists && g.level >= 2 && g.pieces >= g.nextTwistAt) {
     const pool = TWISTS.filter((t) => t !== g.lastTwist);
     const kind = pool[Math.floor(g.rng() * pool.length)];
     g.twist = { kind, left: 8 };

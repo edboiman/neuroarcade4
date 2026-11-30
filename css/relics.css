@@ -197,3 +197,16 @@
   .rb-hand .rcard { width: 112px; min-height: 164px; }
   .rb-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
+
+/* 4.2: Stealth, Freeze, Silence, wandering rivals and Heroic */
+.rminion.stealth { opacity: .78; border-style: dashed; }
+.rminion.stealth .rm-art { filter: grayscale(.5) brightness(.75); }
+.rminion.frozen { box-shadow: 0 0 0 2px #9fe6ff, 0 0 12px #6fd2ff; }
+.rminion.frozen::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, #d8f6ff55, #7fd3ff22 60%, transparent); pointer-events: none; }
+.rminion.muted .rm-name { text-decoration: line-through; text-decoration-color: #ffffff66; }
+.rb-stage.wild .stage-index { font-size: .95rem; color: #9fe8de; }
+.rb-heroic { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 4px; }
+.rb-heroic .theme-chip { flex: 0 0 auto; padding: 7px 14px; }
+.rb-heroic small { flex: 1 1 100%; color: #c9b7e8; font-size: .72rem; }
+.rb-float.freeze { color: #b9efff; font-size: .8rem; }
+.rb-float.silence { color: #e2d6ff; font-size: .8rem; }

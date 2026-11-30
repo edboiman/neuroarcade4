@@ -12,13 +12,13 @@ const kwGloss = (c) => [
   ...Object.keys(c.on || {}).filter((k) => c.type === 'unit' && R.TRIGGERS[k]).map((k) => `${R.TRIGGERS[k].name}: ${R.TRIGGERS[k].text}`),
   ...(c.sp ? ['Spellpower: your spells deal extra damage.'] : []),
 ];
-const HERO_MOTIF = { radiant: 'halo', grove: 'tree', storm: 'eye', ember: 'crown', frost: 'snow', umbral: 'skull' };
+const HERO_MOTIF = { radiant: 'halo', grove: 'tree', storm: 'eye', ember: 'crown', frost: 'snow', umbral: 'skull', tide: 'trident' };
 
 // Card face used in hand, collection, rewards and packs.
 function cardFace(c, o = {}) {
   const cls = ['rcard', o.cls, o.foil ? 'foil' : '', o.locked ? 'locked' : '', o.playable ? 'playable' : '', o.selected ? 'selected' : ''].filter(Boolean).join(' ');
   return h('button', {
-    type: 'button', 'data-focus': o.focusKey || c.id, class: cls, onclick: o.onClick, disabled: o.disabled,
+    type: 'button', 'data-rarity': c.rarity, 'data-type': c.type, 'data-focus': o.focusKey || c.id, class: cls, onclick: o.onClick, disabled: o.disabled,
     style: { '--rarity': rarityColor(c.rarity), '--aspect': aspectColor(c.aspect) },
     'aria-label': o.locked ? `${c.name}, not found yet` : `${c.name}, ${c.cost} mana ${c.type === 'unit' ? `${c.atk} attack ${c.hp} health ` : 'spell '}${c.rarity}. ${R.rulesText(c)}`,
   },
@@ -40,7 +40,9 @@ export function mount(root, ctx) {
   let view = 'home';
   let dead = false, timer = 0, cpuPending = false;
   let realm = 0;
+  let heroic = false;
   let tab = 'collection';
+  let searchTerm = '';
   let filter = { owned: 'all', aspect: 'all', rarity: 'all', type: 'all' };
   let ui = { sel: null, msg: '', log: false, overlay: null };
   let result = null;
@@ -108,14 +110,15 @@ export function mount(root, ctx) {
   }
 
   // ---------- home / campaign ----------
+  const stageLabel = (i) => (R.isWild(i) ? 'W' + (i - R.CAMPAIGN + 1) : String(i + 1).padStart(2, '0'));
   function stageRow(i) {
     const b = R.BOSSES[i];
-    const open = R.stageOpen(p, i), done = R.stageCleared(p, i);
-    return h('button', { type: 'button', class: 'rb-stage' + (done ? ' done' : '') + (!open ? ' locked' : ''), style: { '--aspect': aspectColor(b.aspect) }, disabled: !open, onclick: () => { realm = i; go('realm'); } },
-      h('span', { class: 'stage-index' }, String(i + 1).padStart(2, '0')),
-      h('span', { class: 'rb-crest' }, crest(b.aspect, HERO_MOTIF[b.aspect])),
-      h('span', { class: 'stage-info' }, h('strong', null, b.title), h('small', null, `${b.name} · ${b.hp} HP · ${R.TIERS[b.ai].name}`), h('small', null, `Relic: ${R.CATALOG[b.reward].name}`)),
-      h('span', { class: 'rb-pill' + (done ? ' ok' : open ? ' go' : '') }, done ? 'Cleared' : open ? 'Battle' : 'Locked'));
+    const open = R.stageOpen(p, i), done = R.stageCleared(p, i), wild = R.isWild(i);
+    return h('button', { type: 'button', class: 'rb-stage' + (done ? ' done' : '') + (!open ? ' locked' : '') + (wild ? ' wild' : ''), style: { '--aspect': aspectColor(b.aspect) }, disabled: !open, onclick: () => { realm = i; heroic = false; go('realm'); } },
+      h('span', { class: 'stage-index' }, stageLabel(i)),
+      h('span', { class: 'rb-crest' }, crest(b.aspect, HERO_MOTIF[b.aspect], b.reward)),
+      h('span', { class: 'stage-info' }, h('strong', null, b.title), h('small', null, `${b.name} · ${b.hp} HP · ${R.TIERS[b.ai].name}`), h('small', null, wild ? `${R.ASPECTS[b.aspect].name} rival · ${R.wildGold(i, !done)} gold` : `Relic: ${R.CATALOG[b.reward].name}`)),
+      h('span', { class: 'rb-pill' + (done ? ' ok' : open ? ' go' : '') }, done ? (wild ? 'Beaten' : 'Cleared') : open ? 'Battle' : 'Locked'));
   }
   function home() {
     const d = p.duel;
@@ -125,12 +128,12 @@ export function mount(root, ctx) {
         h('h1', null, 'Relicbound'),
         h('p', null, 'Duel rival mages, earn relic packs and build a deck worthy of the Hollow Moon.'),
         h('div', { class: 'arc-metrics' },
-          h('span', null, `${R.clears(p)}/${R.BOSSES.length} realms`),
+          h('span', null, `${R.clears(p)}/${R.CAMPAIGN} realms`),
           h('span', null, `${R.discovered(p)}/${R.ALL.length} cards`),
           h('span', null, `${p.wins} wins`),
           h('span', null, `${p.packs} ${p.packs === 1 ? 'pack' : 'packs'}`))),
       d ? h('div', { class: 'rb-resume' },
-        h('div', null, h('strong', null, 'Duel in progress'), h('small', null, `${R.BOSSES[d.stage].name} · Round ${d.g.round} · ${d.g.turn === 0 ? 'your turn' : 'rival turn'}`)),
+        h('div', null, h('strong', null, 'Duel in progress'), h('small', null, `${R.BOSSES[d.stage].name}${d.g.heroic ? ' (Heroic)' : ''} · Round ${d.g.round} · ${d.g.turn === 0 ? 'your turn' : 'rival turn'}`)),
         btn('Resume', () => enterDuel(), 'btn primary')) : null,
       h('div', { class: 'arc-actions' },
         btn(`Deck · ${p.deck.length}/20`, () => { tab = 'deck'; go('collection'); }, 'btn primary'),
@@ -143,27 +146,46 @@ export function mount(root, ctx) {
       h('h2', null, 'Act II · The Shattered Sky'),
       p.unlocked < R.ACT1 ? h('p', { class: 'fine' }, 'Clear all six realms of Act I to open the Shattered Sky. Each Act II sovereign guards an exclusive legendary relic.') : null,
       R.BOSSES.map((b, i) => (b.act === 2 ? stageRow(i) : null)),
+      h('h2', null, 'Act III · The Drowned Stars'),
+      p.unlocked2 < R.ACT2 ? h('p', { class: 'fine' }, 'Clear all six realms of Act II to open the Drowned Stars, where Tide magic, Stealth, Freeze and Silence rule. Six more exclusive relics wait there.') : null,
+      R.BOSSES.map((b, i) => (b.act === 3 ? stageRow(i) : null)),
+      h('h2', null, 'Wandering rivals'),
+      h('p', { class: 'fine' }, R.clears(p) < R.WILD_UNLOCK
+        ? `Clear ${R.WILD_UNLOCK} realms and twelve wandering duelists start to appear. Each mixes two aspects.`
+        : `Repeatable duels against twelve two-aspect decks. First wins give a pack; Heroic replays pay double gold. ${p.wild} wandering ${p.wild === 1 ? 'win' : 'wins'} so far.`),
+      R.BOSSES.map((b, i) => (b.act === 0 ? stageRow(i) : null)),
     ));
   }
 
   function realmView() {
     const b = R.BOSSES[realm];
+    const wild = R.isWild(realm);
     const first = !R.stageCleared(p, realm);
     const pw = b.power ? R.POWERS[b.power] : null;
-    const relic = R.CATALOG[b.reward];
+    const relic = b.reward ? R.CATALOG[b.reward] : null;
     const deckOk = !R.deckProblems(p).length;
+    const canHeroic = R.heroicOpen(p, realm);
+    const hero = heroic && canHeroic;
+    const tier = hero ? Math.min(4, b.ai + 1) : b.ai;
+    const rewardLine = wild
+      ? (first ? `First win: ${R.wildGold(realm, true)} gold and a pack` : `Win: ${R.wildGold(realm, false) * (hero ? 2 : 1)} gold${hero ? ' (Heroic double)' : ''}; every ${R.WIN_PACK_EVERY}rd win adds a pack`)
+      : (first ? `First clear: ${relic.name}, ${R.firstClearGold(realm)} gold and ${b.act >= 2 ? 'two packs' : 'a pack'}` : `Replay: ${R.replayGold(realm) * (hero ? 2 : 1)} gold${hero ? ' (Heroic double)' : ''}; every ${R.WIN_PACK_EVERY}rd win adds a pack`);
     const action = p.duel
       ? h('div', { class: 'arc-actions' }, btn('Resume current duel', () => enterDuel(), 'btn primary'), btn('Concede it', () => confirmConcede(), 'btn danger'))
-      : h('div', { class: 'arc-actions' }, btn(first ? 'Battle' : 'Replay', () => startDuel(realm), 'btn primary', !deckOk), !deckOk ? btn('Fix deck', () => { tab = 'deck'; go('collection'); }) : null);
+      : h('div', { class: 'arc-actions' }, btn(first ? 'Battle' : hero ? 'Heroic duel' : 'Replay', () => startDuel(realm, hero), 'btn primary', !deckOk), !deckOk ? btn('Fix deck', () => { tab = 'deck'; go('collection'); }) : null);
+    const heroicToggle = canHeroic && !p.duel ? h('div', { class: 'rb-heroic', role: 'radiogroup', 'aria-label': 'Difficulty' },
+      [['Normal', false], ['Heroic', true]].map(([label, v]) => h('button', { type: 'button', role: 'radio', 'aria-checked': hero === v ? 'true' : 'false', class: 'theme-chip' + (hero === v ? ' on' : ''), onclick: () => { heroic = v; render(); } }, label)),
+      h('small', null, `Heroic: rival plays at ${R.TIERS[Math.min(4, b.ai + 1)].name} level with ${R.HEROIC_HP} extra health.`)) : null;
     fill(screen, header(b.title, () => go('home')), h('div', { class: 'arc-scroll' },
       h('div', { class: 'rb-realm', style: { '--aspect': aspectColor(b.aspect) } },
-        h('span', { class: 'rb-crest big' }, crest(b.aspect, HERO_MOTIF[b.aspect])),
+        h('span', { class: 'rb-crest big' }, crest(b.aspect, HERO_MOTIF[b.aspect], b.reward)),
         h('div', null, h('h1', null, b.name), h('p', null, b.blurb),
           h('ul', { class: 'rb-facts' },
-            h('li', null, `${b.hp} health · ${R.TIERS[b.ai].name} tactics`),
+            h('li', null, `${b.hp + (hero ? R.HEROIC_HP : 0)} health · ${R.TIERS[tier].name} tactics`),
             h('li', null, pw ? `Hero power — ${pw.name} (${pw.cost}): ${R.powerText(pw)}` : 'No hero power'),
-            h('li', null, first ? `First clear: ${relic.name}, ${R.firstClearGold(realm)} gold and ${b.act === 2 ? 'two packs' : 'a pack'}` : `Replay: ${R.replayGold(realm)} gold; every ${R.WIN_PACK_EVERY}rd win adds a pack`)))),
-      h('div', { class: 'rb-reward' }, cardFace(relic, { cls: 'big', disabled: true }), relic.boss != null ? h('p', { class: 'fine' }, 'Exclusive relic: never found in packs. Once you clear this realm you can also craft it.') : null),
+            h('li', null, rewardLine)))),
+      relic ? h('div', { class: 'rb-reward' }, cardFace(relic, { cls: 'big', disabled: true }), relic.boss != null ? h('p', { class: 'fine' }, 'Exclusive relic: never found in packs. Once you clear this realm you can also craft it.') : null) : null,
+      heroicToggle,
       action,
       p.duel ? h('p', { class: 'fine' }, 'Finish or concede your current duel before starting another.') : null,
     ), ui.overlay);
@@ -222,17 +244,26 @@ export function mount(root, ctx) {
     const tabs = h('div', { class: 'rb-tabs', role: 'tablist' },
       btn('Collection', () => { tab = 'collection'; render(); }, 'btn' + (tab === 'collection' ? ' primary' : '')),
       btn(`Deck ${p.deck.length}/20`, () => { tab = 'deck'; render(); }, 'btn' + (tab === 'deck' ? ' primary' : '')));
+    const results = h('div', {class: 'rb-search-results'});
+    function updateCards() {
+      const query = searchTerm.trim().toLowerCase();
+      const list = shown.filter(c => !query || (c.name + ' ' + R.rulesText(c)).toLowerCase().includes(query));
+      fill(results, list.length ? h('div', { class: 'rb-grid' }, list.map((c) => cardFace(c, {
+        onClick: () => inspect(c.id), locked: !p.owned[c.id], foil: !!p.foil[c.id], isNew: p.owned[c.id] > 0 && !p.seen[c.id],
+        count: p.owned[c.id] ? `${inDeck(c.id)}/${p.owned[c.id]}` : null,
+      }))) : h('p', { class: 'fine' }, 'No cards match these filters.'));
+    }
+    if (tab !== 'deck') updateCards();
     const body = tab === 'deck' ? deckBody() : h('div', null,
       h('p', { class: 'fine' }, `Discovered ${R.discovered(p)}/${R.ALL.length} · ${byAspect.join(' · ')}`),
+      h('input', { type: 'search', class: 'rb-search', value: searchTerm, placeholder: 'Search cards or effects', 'aria-label': 'Search cards or effects', oninput: e => { searchTerm = e.target.value; updateCards(); } }),
       chips('owned', [['all', 'All'], ['owned', 'Owned'], ['missing', 'Missing']]),
       chips('aspect', [['all', 'Every aspect'], ...Object.entries(R.ASPECTS).map(([k, a]) => [k, a.name])]),
       chips('rarity', [['all', 'Any rarity'], ...R.RARITIES.map((r) => [r, r])]),
       chips('type', [['all', 'Minions & spells'], ['unit', 'Minions'], ['spell', 'Spells']]),
       h('p', { class: 'fine' }, 'Tap a card to inspect it, add it to your deck or craft another copy.'),
-      shown.length ? h('div', { class: 'rb-grid' }, shown.map((c) => cardFace(c, {
-        onClick: () => inspect(c.id), locked: !p.owned[c.id], foil: !!p.foil[c.id], isNew: p.owned[c.id] > 0 && !p.seen[c.id],
-        count: p.owned[c.id] ? `${inDeck(c.id)}/${p.owned[c.id]}` : null,
-      }))) : h('p', { class: 'fine' }, 'No cards match these filters.'));
+      results);
+
     fill(screen, header('Collection & deck', () => go('home')), h('div', { class: 'arc-scroll' }, tabs, body), ui.overlay);
   }
   function deckBody() {
@@ -245,18 +276,18 @@ export function mount(root, ctx) {
     return h('div', null,
       h('p', { class: problems.length ? 'fine warn-text' : 'fine' }, problems.length ? problems.join(' ') : 'Deck ready: 20 cards.'),
       h('div', { class: 'rb-curve', 'aria-label': 'Mana curve' }, curve.map((n, cost) => h('div', { class: 'rb-bar' }, h('span', { style: { '--h': Math.round((n / peak) * 100) + '%' } }), h('b', null, String(n)), h('small', null, cost === 7 ? '7+' : String(cost))))),
-      h('h2', null, 'Hero power'),
+      h('details', { class: 'rb-power-picker' }, h('summary', null, 'Hero power · ' + R.POWERS[p.power].name),
       h('div', { class: 'rb-powers' }, Object.values(R.POWERS).filter((pw) => !pw.rival).map((pw) => {
         const ok = unlocked.includes(pw);
         return btn(h('span', null, h('strong', null, `${pw.name} (${pw.cost})`), h('small', null, ok ? R.powerText(pw) : `Clear ${pw.unlock} realms to unlock`)), () => { p.power = pw.id; save(); render(); }, 'btn rb-power' + (p.power === pw.id ? ' primary' : ''), !ok);
-      })),
+      }))),
       h('div', { class: 'arc-actions' },
         btn('Auto-complete', () => { if (R.autoFill(p)) toast('Deck completed.'); save(); render(); }, 'btn primary', p.deck.length >= 20),
         btn('Restore starter', () => { p.deck = [...R.STARTER]; save(); render(); }),
         btn('Clear', () => { p.deck = []; save(); render(); })),
       h('ul', { class: 'rb-decklist' }, groups.map((c) => h('li', { style: { '--aspect': aspectColor(c.aspect), '--rarity': rarityColor(c.rarity) } },
         h('span', { class: 'dl-cost' }, String(c.cost)),
-        h('button', { type: 'button', class: 'dl-name', onclick: () => inspect(c.id) }, c.name),
+        h('button', { type: 'button', class: 'dl-name', onclick: () => inspect(c.id) }, portrait(c), c.name),
         h('span', { class: 'dl-n' }, '×' + inDeck(c.id)),
         btn('−', () => { removeFromDeck(c.id); render(); }, 'btn', false, 'Remove one ' + c.name)))),
       h('p', { class: 'fine' }, 'Add cards from the Collection tab. At most two copies of a card, one of a legendary.'));
@@ -308,19 +339,21 @@ export function mount(root, ctx) {
       h('p', null, 'Once per turn you may use your hero power for 2 mana. Choose it in the Deck tab; clearing realms unlocks more.'),
       h('h2', null, 'Keywords'),
       h('ul', { class: 'rb-gloss' }, Object.values(R.KEYWORDS).map((k) => h('li', null, h('strong', null, k.name + ': '), k.text)), h('li', null, h('strong', null, 'Spellpower: '), 'Your spells deal that much extra damage.'), h('li', null, h('strong', null, 'Armor: '), 'Absorbs damage to your hero before health.')),
+      h('h2', null, 'Effects'),
+      h('ul', { class: 'rb-gloss' }, Object.values(R.TERMS).map((k) => h('li', null, h('strong', null, k.name + ': '), k.text))),
       h('h2', null, 'Triggers'),
       h('ul', { class: 'rb-gloss' }, Object.values(R.TRIGGERS).map((k) => h('li', null, h('strong', null, k.name + ': '), k.text))),
       h('h2', null, 'Collecting'),
-      h('p', null, 'First clears award a relic card, gold and packs. Replays award gold, and every third win adds a pack. Craft any card with gold (Act II relics after their realm is cleared). Decks hold 20 cards, at most two copies, one of a legendary. No purchases or internet are ever required.'),
+      h('p', null, 'First clears award a relic card, gold and packs. Replays award gold, and every third win adds a pack. Craft any card with gold (Act II and Act III relics after their realm is cleared). Wandering rivals open after two clears and give a pack on your first win against each. Any cleared realm or beaten rival can be replayed on Heroic for double gold. Decks hold 20 cards, at most two copies, one of a legendary. No purchases or internet are ever required.'),
       h('h2', null, 'Saving'),
       h('p', null, 'Your collection saves instantly. A duel in progress saves after every move: leave with Save and leave, or simply close the app, and resume from the campaign screen.'),
       h('div', { class: 'arc-actions' }, btn(fast() ? 'Rival speed: fast' : 'Rival speed: normal', () => { store.setPref('relics', 'fast', fast() ? 0 : 1); render(); }), btn('Back to campaign', () => go('home'), 'btn primary'))));
   }
 
   // ---------- duel ----------
-  function startDuel(stage) {
+  function startDuel(stage, hero = false) {
     if (p.duel || R.deckProblems(p).length || !R.stageOpen(p, stage)) return;
-    const g = R.battle(p.deck, stage, Math.random, { power: p.power });
+    const g = R.battle(p.deck, stage, Math.random, { power: p.power, heroic: hero && R.heroicOpen(p, stage) });
     R.beginDuel(p, g);
     ui = { sel: null, msg: '', log: false, overlay: null };
     save();
@@ -459,11 +492,12 @@ export function mount(root, ctx) {
     const ready = mine && g.turn === 0 && R.canAttack(u) && R.attackTargets(g, 0, u.uid).length > 0;
     const k = (x) => R.hasKw(u, x);
     const cls = ['rminion', targetable ? 'targetable' : '', ready ? 'ready' : '', ui.sel?.uid === u.uid ? 'selected' : '', k('taunt') ? 'taunt' : '', k('ward') ? 'ward' : '',
-      u.hp < u.maxHp ? 'hurt' : '', mine && u.sick && !u.ready ? 'sick' : ''].filter(Boolean).join(' ');
-    const marks = [k('venom') ? '☠' : '', k('drain') ? '♥' : '', k('charge') ? '»' : '', k('rush') ? '›' : '', c.sp ? '✧' + c.sp : '', Object.keys(c.on || {}).length ? '✶' : ''].filter(Boolean).join(' ');
+      k('stealth') ? 'stealth' : '', u.frozen ? 'frozen' : '', u.mute ? 'muted' : '',
+      u.hp < u.maxHp ? 'hurt' : '', mine && u.sick && !u.ready && !u.frozen ? 'sick' : ''].filter(Boolean).join(' ');
+    const marks = [k('venom') ? '☠' : '', k('drain') ? '♥' : '', k('charge') ? '»' : '', k('rush') ? '›' : '', k('twin') ? '⨯2' : '', !u.mute && c.sp ? '✧' + c.sp : '', !u.mute && Object.keys(c.on || {}).length ? '✶' : '', u.frozen ? '❄' : ''].filter(Boolean).join(' ');
     return h('button', {
       type: 'button', class: cls, 'data-focus': 'unit-' + u.uid, 'data-fx': String(u.uid), style: { '--aspect': aspectColor(c.aspect), '--rarity': rarityColor(c.rarity) },
-      'aria-label': `${mine ? 'Your' : 'Enemy'} ${c.name}, ${u.atk} attack, ${u.hp} health${k('taunt') ? ', Taunt' : ''}${k('ward') ? ', Ward' : ''}${ready ? ', ready to attack' : ''}${targetable ? ', can be targeted' : ''}`,
+      'aria-label': `${mine ? 'Your' : 'Enemy'} ${c.name}, ${u.atk} attack, ${u.hp} health${k('taunt') ? ', Taunt' : ''}${k('ward') ? ', Ward' : ''}${k('stealth') ? ', Stealth' : ''}${k('twin') ? ', Twinstrike' : ''}${u.frozen ? ', frozen' : ''}${u.mute ? ', silenced' : ''}${ready ? ', ready to attack' : ''}${targetable ? ', can be targeted' : ''}`,
       onclick: () => tapUnit(u, mine),
     },
     h('span', { class: 'rm-art' }, portrait(c)),
@@ -471,7 +505,7 @@ export function mount(root, ctx) {
     marks ? h('span', { class: 'rm-marks' }, marks) : null,
     h('b', { class: 'rm-atk' + (u.atk > c.atk ? ' up' : '') }, String(u.atk)),
     h('b', { class: 'rm-hp' + (u.hp < u.maxHp ? ' down' : u.hp > c.hp ? ' up' : '') }, String(u.hp)),
-    mine && u.sick && !u.ready ? h('span', { class: 'rm-zz' }, 'z') : null);
+    mine && u.sick && !u.ready && !u.frozen ? h('span', { class: 'rm-zz' }, 'z') : null);
   }
   function heroEl(s, targets) {
     const g = G();
@@ -484,7 +518,7 @@ export function mount(root, ctx) {
     const powerInfo = !enemy ? R.powerInfo(g, 0) : null;
     return h('div', { class: 'rhero' + (enemy ? ' enemy' : ' ally') + (targetable ? ' targetable' : '') },
       h('button', { type: 'button', class: 'rh-main', 'data-fx': 'h' + s, onclick: () => tapHero(enemy), 'aria-label': `${enemy ? boss.name : 'You'}: ${p0.hp} health${p0.armor ? `, ${p0.armor} armor` : ''}${targetable ? ', can be targeted' : ''}` },
-        h('span', { class: 'rh-crest' }, crest(enemy ? boss.aspect : 'radiant', enemy ? HERO_MOTIF[boss.aspect] : 'star')),
+        h('span', { class: 'rh-crest' }, crest(enemy ? boss.aspect : 'radiant', enemy ? HERO_MOTIF[boss.aspect] : 'star', enemy ? boss.reward : null)),
         h('span', { class: 'rh-info' }, h('strong', null, enemy ? boss.name : 'You'), h('small', null, `◆ ${p0.mana}/${p0.maxMana} · ${p0.hand.length} in hand · ${p0.deck.length} in deck`)),
         h('span', { class: 'rh-life' }, p0.armor ? h('b', { class: 'rh-armor' }, '⛨' + p0.armor) : null, h('b', { class: 'rh-hp' + (p0.hp <= 10 ? ' low' : '') }, '♥' + Math.max(0, p0.hp)))),
       pw ? (enemy
@@ -542,10 +576,10 @@ export function mount(root, ctx) {
       const el = table.querySelector(`[data-fx="${c.id}"]`);
       if (c.t === 'attack' && el) el.classList.add('lunge');
       if (c.t === 'summon' && el) el.classList.add('arrive');
-      if (!el || !['dmg', 'heal', 'ward', 'armor'].includes(c.t)) continue;
+      if (!el || !['dmg', 'heal', 'ward', 'armor', 'freeze', 'silence'].includes(c.t)) continue;
       if (c.t === 'dmg') el.classList.add('hit');
       const r = el.getBoundingClientRect();
-      const label = c.t === 'dmg' ? '−' + c.n : c.t === 'heal' ? '+' + c.n : c.t === 'armor' ? '⛨+' + c.n : 'Ward';
+      const label = c.t === 'dmg' ? '−' + c.n : c.t === 'heal' ? '+' + c.n : c.t === 'armor' ? '⛨+' + c.n : c.t === 'freeze' ? '❄ Frozen' : c.t === 'silence' ? 'Silenced' : 'Ward';
       const f = h('span', { class: 'rb-float ' + c.t, style: { left: Math.round(r.left - base.left + r.width / 2) + 'px', top: Math.round(r.top - base.top + r.height / 3) + 'px' } }, label);
       fx.append(f);
       setTimeout(() => f.remove(), 1100);
@@ -575,7 +609,7 @@ export function mount(root, ctx) {
         btn(myTurn ? 'End turn' : 'Rival turn', () => { if (!myTurn) return; ui.sel = null; act(R.endTurn(g, 0)); }, 'btn primary end' + (noMoves ? ' glow' : ''), !myTurn)),
     );
     const logEl = ui.log ? h('div', { class: 'rb-log' }, h('strong', null, 'Duel log'), h('ol', null, [...g.log].reverse().map((t) => h('li', null, t)))) : null;
-    fill(screen, h('header', { class: 'arc-header' }, btn('‹ Menu', leaveMenu), h('strong', null, `Round ${g.round}`), h('span', { class: 'arc-gold' }, `${R.TIERS[boss.ai].name} rival`)),
+    fill(screen, h('header', { class: 'arc-header' }, btn('‹ Menu', leaveMenu), h('strong', null, `Round ${g.round}`), h('span', { class: 'arc-gold' }, g.heroic ? `Heroic · ${R.TIERS[R.tierFor(g.stage, g)].name}` : `${R.TIERS[boss.ai].name} rival`)),
       table, logEl, g.mull && myTurn && g.round === 1 && !ui.overlay ? mulliganEl() : null, ui.overlay);
     playCues(table);
     if (g.turn === 1 && g.winner === null && !cpuPending) cpuLoop();
@@ -585,7 +619,7 @@ export function mount(root, ctx) {
     const r = result || { win: false, stage: realm, rounds: 0 };
     const b = R.BOSSES[r.stage];
     const card = r.card ? R.CATALOG[r.card] : null;
-    const score = r.win ? 100 * (r.stage + 1) + Math.max(0, 30 - r.rounds) : 0;
+    const score = r.win ? (R.isWild(r.stage) ? 150 + 100 * b.ai : 100 * (r.stage + 1)) * (r.heroic ? 2 : 1) + Math.max(0, 30 - r.rounds) : 0;
     fill(screen, header(r.win ? 'Victory' : 'Defeat', () => go('home')), h('div', { class: 'arc-scroll relic-result' },
       h('div', { class: 'result-sigil' }, r.win ? '✧' : '◇'),
       h('h1', null, r.win ? 'Realm conquered' : 'The rival prevailed'),
@@ -593,6 +627,8 @@ export function mount(root, ctx) {
       r.win ? h('p', null, `Earned ${r.gold} gold${r.salvage ? ` (+${r.salvage} for an extra relic copy)` : ''}${r.packs ? ` and ${r.packs} ${r.packs === 1 ? 'pack' : 'packs'}` : ''}.`) : h('p', null, 'Your collection and unlocked realms are safe. Try a different deck or hero power.'),
       card ? cardFace(card, { cls: 'big', disabled: true, isNew: true }) : null,
       r.win && r.first && r.stage === R.ACT1 - 1 ? h('p', null, 'Act II, the Shattered Sky, is now open.') : null,
+      r.win && r.first && r.stage === R.ACT1 + R.ACT2 - 1 ? h('p', null, 'Act III, the Drowned Stars, is now open.') : null,
+      r.win && r.heroic ? h('p', null, 'Heroic victory: double gold.') : null,
       h('div', { class: 'arc-actions col' },
         p.packs ? btn(`Open packs (${p.packs})`, () => go('packs'), 'btn primary') : null,
         btn('Back to campaign', () => go('home'), 'btn' + (p.packs ? '' : ' primary')),

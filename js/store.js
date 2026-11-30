@@ -1,7 +1,7 @@
 // Local-only storage. Everything lives in this browser's localStorage; nothing is ever sent anywhere.
 // All data read back (including imported files) is validated and clamped before use.
 import { collectible, copyLimit, profile as cardProfile, mergeSaves as mergeCardSaves } from './games/cards-core.js';
-import { GAME_IDS } from './weekly.js';
+import { KNOWN_IDS } from './weekly.js';
 
 const KEY = 'neuroarcade.v1';
 const SAVE_PREFIX = 'neuroarcade.v1.save.';
@@ -30,7 +30,7 @@ function validCollection(raw) {
     if (!collectible(id) || !Number.isInteger(n) || n < 0 || n > copyLimit(id)) return false;
   }
   for (const k of ['gold', 'wins', 'unlocked']) if (!Number.isInteger(raw[k])) return false;
-  for (const k of ['gold', 'wins', 'unlocked', 'unlocked2', 'rev', 'losses', 'packs', 'opened', 'seed', 'power', 'duelSeq', 'claimed']) {
+  for (const k of ['gold', 'wins', 'unlocked', 'unlocked2', 'unlocked3', 'wildMask', 'wild', 'heroics', 'rev', 'losses', 'packs', 'opened', 'seed', 'power', 'duelSeq', 'claimed']) {
     if (k in raw && raw[k] !== normalized[k]) return false;
   }
   for (const k of ['seen', 'foil']) {
@@ -54,7 +54,7 @@ export function defaults() {
   return {
     v: 1,
     created: Date.now(),
-    settings: { saver: true, sound: true, haptics: true, reduce: false },
+    settings: { saver: true, sound: true, haptics: true, reduce: false, shake: true },
     sessions: [],
     checkins: [],
     skills: {},
@@ -76,10 +76,11 @@ export function sanitize(raw) {
     sound: bool(st.sound, true),
     haptics: bool(st.haptics, true),
     reduce: bool(st.reduce, false),
+    shake: bool(st.shake, true),
   };
   if (Array.isArray(raw.sessions)) {
     for (const s of raw.sessions.slice(-MAX_SESSIONS * 2)) {
-      if (!s || typeof s !== 'object' || !GAME_IDS.includes(s.g)) continue;
+      if (!s || typeof s !== 'object' || !KNOWN_IDS.includes(s.g)) continue;
       d.sessions.push({
         g: s.g,
         t: num(s.t, 0, 4e12, 0),
@@ -187,7 +188,7 @@ export const store = {
     return mem.sessions;
   },
   addSession(s) {
-    if (!GAME_IDS.includes(s.g)) return;
+    if (!KNOWN_IDS.includes(s.g)) return;
     mem.sessions.push({
       g: s.g,
       t: num(s.t, 0, 4e12, Date.now()),
@@ -326,7 +327,7 @@ export const store = {
     gameMem.clear();
     try {
       localStorage.removeItem(KEY);
-      for (const g of [...GAME_IDS, ...EXTRA_SAVES]) localStorage.removeItem(SAVE_PREFIX + g);
+      for (const g of [...KNOWN_IDS, ...EXTRA_SAVES]) localStorage.removeItem(SAVE_PREFIX + g);
     } catch {
       /* ignore */
     }

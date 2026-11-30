@@ -1,3 +1,4 @@
+import { localImage, stamp } from './painted-art.js';
 // Holiday Horde artwork. Every sprite is drawn with canvas paths once per size and theme, then cached,
 // so the frame loop only copies small bitmaps. Each enemy role has its own silhouette; themes recolor them.
 
@@ -438,6 +439,8 @@ export const SPRITE_KINDS = Object.keys(DRAW);
 // Cached sprite factory. px is the bitmap size in device pixels.
 export function createArt() {
   const cache = new Map();
+  const cells = {hero: 0, grunt: 1, swift: 2, tank: 3, swarm: 4, boss: 5};
+  const figures = localImage('horde', () => cache.clear());
   return {
     get(kind, themeId, px, variant = 0) {
       px = Math.max(4, Math.round(px));
@@ -447,7 +450,10 @@ export function createArt() {
         c = document.createElement('canvas');
         c.width = c.height = px;
         const g = c.getContext('2d');
-        if(themeId !== 'gothic' || !cryptSprite(g,px,kind,variant)) DRAW[kind](g, px, paletteFor(themeId), variant);
+        const illustrated = themeId === 'gothic' && Object.hasOwn(cells, kind) && stamp(g, figures, cells[kind], 0, 0, px);
+        if (!illustrated && (themeId !== 'gothic' || !cryptSprite(g, px, kind, variant))) {
+          DRAW[kind](g, px, paletteFor(themeId), variant);
+        }
         cache.set(key, c);
       }
       return c;
