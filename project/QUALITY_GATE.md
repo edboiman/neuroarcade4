@@ -4,16 +4,16 @@ Record results for the exact candidate (commit or ZIP digest plus runtime versio
 
 ## Automated
 - [ ] Run `npm run check` with Node 20+; record counts, failures, environment and runtime version. Commit generated sw.js/version.js if changed. CI must pass with no uncommitted build drift.
-- [ ] Verify all ten game IDs, original weekly rotation and lazy imports. New games must be registered, save-eligible and offline cached. Preserve all original modules/modes; inspect diffs for deleted content.
+- [ ] Verify all nine game IDs, the retired IDs' kept history, the weekly rotation and lazy imports. New games must be registered, save-eligible and offline cached. Preserve all original modules/modes; inspect diffs for deleted content.
 - [ ] Run and extend engine tests: legal transitions, invalid moves, deterministic seeds, AI termination, victory/loss, rewards, replay behavior and boundaries.
 - [ ] Verify old/new save export/import, stable IDs, migration, malformed inputs and no reset on upgrade. Check collection rewards cannot double-credit for the same completed duel if persistence is changed.
 - [ ] Verify full-release staging, missing assets, stale version, recovery, cached module graph and no mixed versions. Preserve CSP/no network policy. Do not weaken tests or audit to make a build pass.
 
 ## Browser preview (record browser and viewport)
 - [ ] Fresh online load and Settings version/complete cache status; no fatal console errors or missing resources.
-- [ ] Open all ten games; start, interact, pause/background, finish or exit, return to hub. Verify existing modes, weekly progress, export/import and mobile layout.
+- [ ] Open all nine games; start, interact, pause/background, finish or exit, return to hub. Verify existing modes, weekly progress, export/import and mobile layout.
 - [ ] Relicbound: card play, targeted spell, attack, end turn, CPU, deck edit, reward/collection persistence. Test win/loss, invalid targets and multiple stages.
-- [ ] Dominion reinforcement/attack/fortify; Classic Blocks and Block Fit controls; Holiday Horde both control modes and a seasonal/Blood Moon run; Cup launch and next level; memory match; Lingo lesson; Tycoon turns; Deep Delve navigation.
+- [ ] Dominion reinforcement/attack/fortify; Block Fit controls; Orbit Cup aiming and switches; Mind Vault and Echo Grid rounds; Holiday Horde both control modes and a seasonal/Blood Moon run; Cup launch and next level; memory match; Lingo lesson; Tycoon turns; Deep Delve navigation.
 - [ ] Test portrait touch, small screen, orientation/background changes, reduced motion and repeated entry/exit (no runaway loops or listeners). Capture screenshots or logs if possible.
 
 ## Installed phone acceptance (owner/device tester)

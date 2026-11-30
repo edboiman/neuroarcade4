@@ -1,4 +1,42 @@
+## 4.4.0-rc.1 · Illustrated arcade
+
+The starting point is the supplied 4.3 candidate. All nine registry IDs and their order match the baseline. This package contains the runnable static app, sources, artwork and review evidence. See project/REVIEW_LOG.md for verification and outstanding phone checks.
+
 # Current project state
+
+**Current candidate (2026-11-29, Claude): 4.3.** Branch `feature/ranch-classic` (on top of 4.2 `9692c2a`). Code commit `90aa908`; see the latest CHANGE_LOG entry for the final HEAD and runtime. Not reviewed, not phone-tested, not deployed.
+
+| Field | Status |
+|---|---|
+| Owner requests done | Block Fit made classic (Marathon/Timed) with unlockable themes; weekly rotation requirement removed; Echo Grid without flashing; offline verified; Gloop Ranch (mobile slime-ranching) added after online research |
+| Automated | `npm run check` 132/132; audit pass; 60 offline files |
+| Browser | Every game played offline after a cold restart; five repository scripts pass |
+| Phone / Astra / deploy | NOT RUN / NOT RUN / not done |
+
+### Next concrete actions
+1. Design overhaul (owner priority): modern premium look for all nine games.
+2. Astra review; owner phone acceptance with the RELEASE_NOTES checklists (4.2 and 4.3).
+3. Gloop Ranch: playtest economy and controls on a phone; add sound and more kinds or zones.
+
+---
+
+**Current candidate (2026-11-29, Claude): 4.2 library revamp.** Branch `feature/library-revamp`; baseline = owner-supplied `neuro-arcade-4.1-retested.zip` committed as `328f140`; candidate commit and runtime version are in the latest CHANGE_LOG entry. Not reviewed by Astra, not phone-tested, not deployed.
+
+| Field | Status |
+|---|---|
+| Scope (owner request) | Retire Lingo, Deep Delve and Classic Blocks; add a memory game (Echo Grid); deepen Dominion (Risk + Catan-inspired, QOL); make Orbit Cup a real brain teaser; expand Mind Vault; broaden Relicbound cards and opponents. **Design overhaul explicitly deferred to the next session** ("then we will come back to the graphics") |
+| Automated | `npm run check`: 122/122 pass; audit pass; 57 offline files |
+| Browser | All 8 games online and offline; scripted play of every changed game; all 5 existing Playwright scripts pass (two harness fixes, see CHANGE_LOG); zero console errors |
+| Phone / installed PWA | **NOT RUN** |
+| Astra review | **NOT RUN** (4.1 review findings F-001..F-010 were repaired in the baseline the owner supplied) |
+| Owner decisions pending | D009 mirror key and D011 economy (from 4.1); confirm D017 choice of Block Fit over Classic Blocks; confirm D018 rotation; approve deployment |
+
+### Next concrete actions
+1. **Design overhaul (owner's top priority after this):** modern premium mobile look for every game. Research current top mobile games for references, build a shared design system (type scale, colour, depth, motion), then restyle the hub and each game. Remove the dead Lingo/Delve CSS then.
+2. Astra review of this candidate; owner phone acceptance with the checklist in RELEASE_NOTES.
+3. Human playtest Relicbound Act III, wanderers and economy; Dominion CPU strength at Warlord.
+
+---
 
 Current repair candidate (2026-11-29) — branch `fix/review-4.1`, runtime `90c9d5c006`, repair commit `5e48c93`. See the appended independent review and repair retest in REVIEW_LOG.md. The original candidate failed review. The repaired candidate awaits installed-phone and full browser update verification. The table below records the earlier candidate.
 

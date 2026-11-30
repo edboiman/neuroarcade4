@@ -1,6 +1,6 @@
 # Neuro Arcade: notes for working on this project
 
-Offline-first PWA of ten games. Vanilla JavaScript ES modules, no dependencies, no build step beyond a
+Offline-first PWA of nine games (Lingo, Deep Delve and Classic Blocks were retired in 4.2; their saved history is kept). Vanilla JavaScript ES modules, no dependencies, no build step beyond a
 stamping script. Hosted on GitHub Pages at a subpath, installed to Android from Chrome.
 
 ## Commands (Node 20+)
@@ -13,9 +13,9 @@ stamping script. Hosted on GitHub Pages at a subpath, installed to Android from 
 - `index.html` -> `js/main.js` (router, results screen) -> `js/hub.js` (swipe home screen). Games are listed in `js/registry.js`
   and loaded lazily. Each game exports `mount(root, ctx)` returning `{ destroy, pause, onBack }`.
 - Each game is split into a pure engine (`*-core.js`, no DOM, seeded RNG from `rng.js`, fully tested) and a UI file.
-- Art is drawn in code and cached: `survivor-art.js` (canvas), `dungeon-art.js` (canvas), `lingo-art.js` (SVG), `art.js` (hub cards).
+- Art is drawn in code and cached: `survivor-art.js` (canvas), `cards-art.js` (SVG), `art.js` (hub cards).
 - DOM is built only with `h()` / `s()` from `js/ui.js` (text via textContent). Styles only via `el.style.setProperty`. The CSP forbids inline scripts and styles.
-- Saved data: `js/store.js` only, sanitized on load. Unknown game ids are dropped. Language progress lives in skills `cafe_<lang>` (box per word id, shared by all scenarios).
+- Saved data: `js/store.js` only, sanitized on load. Unknown game ids are dropped; retired IDs (`RETIRED_IDS`) are kept. `GAME_IDS` = playable, `KNOWN_IDS` = playable + retired. Old Lingo progress still lives in skills `cafe_<lang>`.
 
 ## Relicbound (game id `relics`)
 - `cards-data.js` catalog and campaign (card IDs are permanent save keys; add, never rename), `cards-rules.js` engine, `cards-ai.js` CPU, `cards-profile.js` collection/packs/rewards/migrations, `cards-art.js` SVG art, `cards.js` UI, `cards-core.js` backward-compatible facade (keep V4 exports; `CARDS` = original 32, `ALL` = full catalog).
@@ -24,10 +24,16 @@ stamping script. Hosted on GitHub Pages at a subpath, installed to Android from 
 - Saves: V4 fields keep meaning; Act II progress is `unlocked2`; profile mirrored to `relics_ext`. Rewards settle once per duel ID (`settleDuel`).
 - Balance: `node tools/relics-sim.mjs [games] [playerTier]`. Browser checks: `tools/browser/`.
 
-## Lingo scenarios (game id `cafe`)
-- Data-driven: words in `cafe-data.js` (one bank, three languages), scenarios in `lingo-scenes.js` (word lists, request patterns with English meanings, station names, phrases, look).
-- Every request pattern takes its object with an indefinite article, so the stored forms (`one`, `pl`) work in all of them. Add a scenario by adding data; the engine never branches on scenario ids.
-- The café keeps the progress key `shifts_<lang>`; other scenarios use `shifts_<lang>_<scene>`.
+## Brain games (4.2)
+- Dominion (`conquest`): `conquest-core.js` engine (hex map, harvest/Bandit, draft/cards, builds, combat odds by exact DP, path fortify, CPU, `snapshot`/`restore`), `conquest.js` UI. Game saved to `neuroarcade.v1.save.conquest` after each action; deterministic seed `g.rs`.
+- Orbit Cup (`cup`): `orbit-core.js` fixed-step physics, `orbit-levels.js` 24 levels each with a stored `sol`; progress packed 2 bits/level into prefs `p0`,`p1` (prefs allow 20 keys per game). Design new levels by searching real flights; `node tools/orbit-solve.mjs [i]` reports solution rarity.
+- Mind Vault (`memory`): `vault-core.js` (pairs, span, change, code) + `memory.js`; prefs `ps` (packed stars), `span`, `rspan`, `chg`, `code`.
+- Echo Grid (`echo`): `echo-core.js` n-back rounds/scoring/adaptation + `echo.js`; prefs per mode `c1..c3` (current N), `b1..b3` (best). The stimulus is one token that glides between cells and stays visible all beat; never flash.
+- Gloop Ranch (`ranch`): `ranch-core.js` (zones, gloops, items, vac/shoot, pens/gardens/coops, market, hybrids/Murk, goals, modes, snapshot/restore; deterministic `s.rs`), `ranch.js` (canvas, floating joystick, Vac/Shoot, slots, context action, sheets). Saved to `neuroarcade.v1.save.ranch` every 5 s and on leave.
+- Block Fit: `blockfit-core.js` modes `marathon`/`timed` (player) and `training`/`classic` (legacy, tests); `blockfit-themes.js` themes and unlock checks; lifetime stats in prefs `tl`,`tq`,`bl`,`bs`,`bt`; theme `th`, mode `mode`.
+- Weekly: the rotation helpers in `weekly.js` remain for history/tests, but no UI requires or nags about them (4.3). Hub and Progress show `dayStreak` and sessions this week.
+- Relicbound 4.2: Tidal set (`TIDAL` in cards-data.js), keywords `stealth`/`twin`, effects `freeze`/`silence`/`bounce`/`gain`, Act III (stages 12-17, profile `unlocked3`), wandering rivals (stages 18-29, `act: 0`, `wildMask`/`wild`), Heroic (`g.heroic`, `g.tier`). Campaign stages must stay first and in act order (stage index is a save key).
+- Tests: `tools/brain-test.mjs` (all four brain games) and `tools/relics-test.mjs`.
 
 ## Holiday Horde input invariants
 - `survivor-input.js` owns pointer state. One listener set on the canvas; blur, visibility change, pause, level-up and run end call `releaseAll`.

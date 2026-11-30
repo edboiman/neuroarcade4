@@ -1,3 +1,19 @@
+## 4.4.0-rc.1 review · runtime ce39253036
+
+The 4.3 input ZIP has SHA-256 f989cb957295ee0fac779feddc16bcad5eb1fbb1a4e0083245a223e31a0957b1. Baseline passed 132 tests. Registry, card catalog, campaign rules and stable save keys were preserved. The ranch restoration fix rejects inherited object keys when validating saved entities. Its regression test adds one case.
+
+| Check | Evidence |
+|---|---|
+| Build and runtime audit | 89 offline files, 5,563,674 bytes before transport compression. Audit includes the generated worker as the 90th shipped file. |
+| Rule and persistence suite | See tools/browser/evidence/check.txt for individual checks, including reward credit, old saves, AI, cold cache, mismatched deployments and cache repair. |
+| Desktop CPU benchmark | Two seeds per opponent across 30 opponents for each of three decks. 13,849 decisions, mean 0.29 ms, max 47.3 ms. This small simulation exercises rules and CPU cost, and does not establish game balance or phone performance. |
+| Browser review | Fourteen views at 360 × 640, including the library, card collection, deck, duel, each other game, Settings and Progress. Compared against the supplied 4.3 build. |
+| Follow-up | The first deck screenshot put six hero powers above the cards. The revised editor collapses these into an accessible disclosure and shows portraits beside deck entries. A syntax error introduced during this pass was corrected and the deck and duel reopened. |
+| Browser timing and offline limits | The embedded browser delivered animation callbacks about once per second in the deck and duel probe and had no active service-worker controller. Its timing cannot predict handset frame rates. Offline verification here covers the automated worker suite. |
+| Release status | Candidate for phone acceptance. Physical-device touch, long-session frame pacing, installed-PWA upgrade and cold airplane-mode launch still require verification. A screen capture records entry into a game and does not establish that every game was played to completion. |
+
+To stage the app, extract the ZIP and serve the directory containing index.html over HTTPS. Localhost also supports preview. Use the same origin and path for an existing install. The generated sw.js and js/version.js must be deployed with the matching runtime files. Use npm run check after edits. Current screenshots and automated output are under tools/browser/evidence.
+
 # Independent review history (append-only)
 
 ## Baseline status — 2026-11-29

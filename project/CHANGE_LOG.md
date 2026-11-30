@@ -1,3 +1,7 @@
+## 4.4.0-rc.1 · Illustrated arcade
+
+The starting point is the supplied 4.3 candidate. All nine registry IDs and their order match the baseline. This package contains the runnable static app, sources, artwork and review evidence. See project/REVIEW_LOG.md for verification and outstanding phone checks.
+
 # Implementation history (append-only)
 
 ## 2026-11-29 — V4 restoration baseline
@@ -71,3 +75,80 @@ Astra: review per `ASTRA_REVIEW.md` against the baseline ZIP; reproduce with `np
 ## 2026-11-29 · Review repairs on fix/review-4.1
 
 Candidate `99acace` → repair `5e48c93`, runtime `90c9d5c006`. No games added or removed. Runtime changes cover js/store.js, js/settings.js, js/main.js, js/games/cards.js, js/games/cards-profile.js, js/games/cards-ai.js, css/relics.css and generated sw.js/js/version.js. Tests changed in tools/test.mjs, tools/offline-test.mjs, tools/relics-test.mjs, tools/storage-fixture.mjs and the five tools/browser Python checks. The new review, current state and release notes describe the evidence and outstanding release gates.
+
+## 2026-11-29 · Claude · 4.2 library revamp on feature/library-revamp
+- **Baseline:** owner-supplied `neuro-arcade-4.1-retested.zip` (files identical to 4.1 repair `5e48c93`, runtime `90c9d5c006`), committed locally as `328f140`. Baseline `npm run check`: 104/104.
+- **Candidate:** code commit `aa408b3`, docs commit `8e24325`, runtime `ae62beb519`, 57 offline files.
+- **Owner scope.** The owner asked to:
+  - remove Lingo, Deep Delve and the duplicate falling-block game;
+  - add another memory game;
+  - extend Dominion with Risk play and Catan-like add-ins and quality of life;
+  - make Orbit Cup a complex brain teaser;
+  - expand Mind Vault;
+  - broaden Relicbound's cards and opponents.
+
+  The design overhaul is deferred to the next session at the owner's request.
+- **Removed (owner):** `js/games/cafe*.js`, `lingo-*.js`, `dungeon*.js` and `brain-core.js` (replaced by `orbit-core.js` and `vault-core.js`). Registry entries for `cafe`, `dungeon` and `classic` are gone. Their history is kept through `RETIRED_IDS`/`KNOWN_IDS` in `js/weekly.js` and `js/store.js`.
+- **Added:** `js/games/echo.js`, `echo-core.js`, `orbit-core.js`, `orbit-levels.js`, `vault-core.js`, `css/brain.css` (linked from `index.html`), `tools/brain-test.mjs` and `tools/orbit-solve.mjs`.
+- **Rewritten:** `conquest-core.js`, `conquest.js`, `cup.js` and `memory.js`.
+- **Relicbound:**
+  - Data in `cards-data.js`: TERMS, the Tide aspect, the 57-card `TIDAL` set, 3 tokens, 8 powers, Act III, 12 wanderers.
+  - `cards-rules.js`: stealth, twin, freeze, silence, bounce and gain, the `trig()` mute-aware trigger lookup, Heroic, and restore of the new flags.
+  - `cards-ai.js`: valuation of the new mechanics, `tierFor(stage, g)`.
+  - `cards-profile.js`: `unlocked3`, `wildMask`, `wild` and `heroics`; act-aware stageOpen/Cleared, `heroicOpen`, wanderer rewards and a rewritten `autoFill`.
+  - Also changed: `cards-core.js` exports, `cards-art.js` (6 motifs, Tide scenery), `cards.js` UI (Act III, wanderers, Heroic toggle, status markers, floaters) and `css/relics.css`.
+- **Shell:**
+  - `js/registry.js`: 8 games and new blurbs.
+  - `js/weekly.js`: new rotation, with legacy-rotation weeks still counting toward streaks.
+  - `js/store.js`: KNOWN_IDS; the Relicbound validator knows the new fields.
+  - `js/art.js`: Echo hub art; Lingo/Delve art removed.
+  - `js/main.js`: onboarding text.
+- **Tests:**
+  - `tools/test.mjs`: Café/Scenario/Delve tests removed with their engines. Weekly tests updated to the new rotation. Old Dominion, Orbit Cup and Mind Vault checks replaced by successors on the new engines.
+  - `tools/contract-test.mjs`: retirement contract, retired-history and legacy-streak tests.
+  - `tools/offline-test.mjs`: module list.
+  - `tools/relics-test.mjs`: catalog vocabulary and roster, plus 11 new tests.
+  - `tools/brain-test.mjs`: 20 new tests.
+  - Final `npm run check` on Node 22: **122/122 pass**, audit pass.
+- **Browser harness fixes:**
+  - `p0_smoke.py`: expects 8 games.
+  - `relic_edges.py`: expects 29 locked rows for a new player.
+  - `update_restart.py` and `upgrade_test.py`: select Mind Vault by name.
+  - `upgrade_test.py`: stamps deployed files with the deploy time. Python's server otherwise answered the update check with 304 whenever the V4 checkout was newer than the candidate, so the update was never seen. Root cause found by tracing worker state.
+  - `upgrade_test.py`: reopens once more after the completed deploy. A separate probe showed the release activates within 4 s of reopening.
+  - All five scripts then pass in Chromium. Scripted play of every changed game (scratch script, not in repo) passed with zero console errors.
+- **Balance (simulation only):** Act III mid-deck win rates are 38/69/69/75/63/25%. Wanderers range from easy (tier 1) to hard (tier 4). Auto-complete previously produced an all-spell deck once cheap two-effect spells existed; fixed.
+- **Not done / next:** design overhaul (owner priority), Astra review, phone acceptance, and pruning dead CSS from retired games.
+
+## 2026-11-29 · Claude · 4.3 on feature/ranch-classic
+- **Base:** 4.2 candidate `9692c2a`. Code commit `90aa908`; the HEAD with docs follows it.
+- **Owner requests:**
+  - Block Fit just like classic falling blocks, with an optional timed mode and unlockable colour themes;
+  - remove the weekly rotation requirement;
+  - Echo Grid without flashing;
+  - everything working offline;
+  - a mobile slime-rancher-style game, using online research to choose the approach.
+- **Research:** WebSearch and WebFetch on the slime-ranching loop, the official 2026 mobile port, and virtual-joystick practice. Key findings: the port has Adventure, Casual and Rush modes, praised touch controls, weak direction for new players, and floating joysticks on the left half work best. Recorded in D026.
+- **Added:** `js/games/ranch-core.js`, `js/games/ranch.js`, `js/games/blockfit-themes.js`.
+- **Changed:**
+  - `js/games/blockfit-core.js`: modes marathon/timed/training/classic, quads.
+  - `js/games/blockfit.js`: start menu, modes, theme picker, stats and unlocks.
+  - `js/games/echo.js`: gliding token and text feedback.
+  - `js/weekly.js`: `dayStreak`, `sessionsThisWeek`, `ranch` added to GAME_IDS.
+  - `js/hub.js`, `js/main.js`, `js/stats.js`, `js/settings.js`: rotation UI, gate and nags removed.
+  - `js/registry.js`: Gloop Ranch, new blurbs.
+  - `js/art.js`: ranch card.
+  - `css/brain.css`: themes, Echo token, ranch UI.
+- **Tests:**
+  - `tools/brain-test.mjs`: +12 tests.
+  - `tools/contract-test.mjs`, `tools/offline-test.mjs`, `tools/test.mjs`: game count and lists.
+  - `tools/browser/p0_smoke.py`: 9 games.
+  - `npm run check`: 132/132.
+- **Bugs fixed during testing:**
+  - A hybrid's favourite-food bonus gem used the wrong kind.
+  - The ranch view showed an empty band below the map on tall screens.
+  - The ranch started at full night tint at dawn.
+- **Browser evidence:**
+  - A scratch offline playthrough script (not in repo) played all nine games after a cold offline restart: 0 network requests, 0 errors.
+  - The five repository Playwright scripts pass.
+- **Not done:** design overhaul, Astra review, phone acceptance.

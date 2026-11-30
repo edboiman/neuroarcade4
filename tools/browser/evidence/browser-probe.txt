@@ -1,0 +1,2 @@
+deck after · deck · 360×640 · ready RAF median 1016.4 ms; p95 1022.7 ms; controller false
+duel after · duel · 360×640 · ready RAF median 1016.0 ms; p95 1018.4 ms; controller false

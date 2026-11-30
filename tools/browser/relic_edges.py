@@ -51,4 +51,4 @@ finally:
 
 assert not errs, errs
 assert R['rival_turn_saved'] == 1 and R['after_concede'] == {'losses': 1, 'duel': None, 'unlocked': 0}
-assert R['act2_locked_rows'] == 11 and sessions == 1
+assert R['act2_locked_rows'] == 29 and sessions == 1  # 4.2: 18 campaign realms + 12 wandering rivals; only the first is open

@@ -85,7 +85,7 @@ test('Relicbound catalog: unique IDs, valid data, rules text, 20-card rival deck
   const ids = [...R.ALL, ...R.TOKENS].map((c) => c.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(R.ALL.length >= 100, 'expanded card pool');
-  const DO = new Set(['damage', 'heal', 'draw', 'summon', 'buff', 'armor', 'destroy', 'grant', 'ramp']);
+  const DO = new Set(['damage', 'heal', 'draw', 'summon', 'buff', 'armor', 'destroy', 'grant', 'ramp', 'freeze', 'silence', 'bounce', 'gain']);
   const TO = new Set(['target', 'self', 'hero', 'foeHero', 'foeMinions', 'myMinions', 'otherMyMinions', 'allMinions', 'foes', 'randomFoe', 'randomFoeMinion', 'randomMyMinion']);
   for (const c of [...R.ALL, ...R.TOKENS]) {
     assert.ok(R.ASPECTS[c.aspect], c.id + ' aspect');
@@ -100,6 +100,8 @@ test('Relicbound catalog: unique IDs, valid data, rules text, 20-card rival deck
         if (e.to) assert.ok(TO.has(e.to), c.id + ' selector ' + e.to);
         if (e.to === 'target') assert.ok(c.target, c.id + ' needs a target rule');
         if (e.do === 'summon') assert.ok(R.CATALOG[e.card]?.type === 'unit', c.id + ' summons ' + e.card);
+        if (e.do === 'gain') assert.ok(R.CATALOG[e.card] && !R.CATALOG[e.card].token, c.id + ' adds ' + e.card);
+        if (e.do === 'grant') assert.ok(R.KEYWORDS[e.kw], c.id + ' grants ' + e.kw);
       }
     }
     const text = R.rulesText(c);
@@ -108,12 +110,17 @@ test('Relicbound catalog: unique IDs, valid data, rules text, 20-card rival deck
   }
   for (const [i, b] of R.BOSSES.entries()) {
     assert.ok(R.validDeckIds(b.deck), b.name);
-    assert.ok(R.CATALOG[b.reward] && !R.CATALOG[b.reward].token, b.name + ' reward');
+    if (b.act === 0) assert.equal(b.reward, null, b.name + ' wandering rivals carry no relic');
+    else assert.ok(R.CATALOG[b.reward] && !R.CATALOG[b.reward].token, b.name + ' reward');
     if (b.power) assert.ok(R.POWERS[b.power], b.name + ' power');
     assert.ok(R.TIERS[b.ai], b.name + ' tier');
-    if (b.act === 2) assert.equal(R.CATALOG[b.reward].boss, i, 'exclusive relic belongs to its realm');
+    if (b.act >= 2) assert.equal(R.CATALOG[b.reward].boss, i, 'exclusive relic belongs to its realm');
   }
-  assert.equal(R.BOSSES.length, 12);
+  // Campaign stages come first in act order (stage indexes are save keys), wandering rivals after them.
+  assert.deepEqual(R.BOSSES.map((b) => b.act), [...Array(6).fill(1), ...Array(6).fill(2), ...Array(6).fill(3), ...Array(12).fill(0)]);
+  assert.equal(R.BOSSES.length, 30);
+  assert.ok(R.ALL.length >= 160, 'Tidal set adds the seventh aspect and new mechanics');
+  assert.ok(Object.keys(R.ASPECTS).every((a) => R.ALL.filter((c) => c.aspect === a).length >= 18), 'every aspect has real depth');
   assert.ok(R.ALL.filter((c) => c.boss != null).every((c) => !R.inPacks(c)));
 });
 
@@ -626,4 +633,210 @@ test('lethal search can use a guaranteed final draw without reading a shuffled d
   assert.equal(copy.winner, 0);
   g.sides[0].deck.unshift('fox');
   assert.equal(R.findLethal(g, 0, 5000), null);
+});
+
+// ---------- 4.2: Tidal set mechanics, Act III, wandering rivals, Heroic ----------
+test('Relicbound 4.2 Stealth: cannot be attacked or targeted until it attacks; Taunt in Stealth does not guard; area effects still hit', () => {
+  const g = blank();
+  const a = put(g, 0, 'wolf');
+  const sneak = put(g, 1, 'cutthroat');
+  const wall = put(g, 1, 'guard', { kw: ['taunt', 'stealth'] });
+  assert.deepEqual(R.attackTargets(g, 0, a.uid), ['hero'], 'stealthed minions, even with Taunt, are not attack targets');
+  assert.ok(!R.targetsFor(g, 0, 'foeMinion').includes(sneak.uid));
+  assert.ok(!R.targetsFor(g, 0, 'foe').includes(wall.uid));
+  g.sides[0].hand = ['staticburst'];
+  assert.ok(R.play(g, 0, 0));
+  assert.ok(!R.alive(sneak), 'area damage hits Stealth');
+  R.endTurn(g, 0);
+  const s2 = put(g, 1, 'smokeassassin');
+  assert.ok(R.attack(g, 1, s2.uid, 'hero'));
+  assert.ok(!R.hasKw(s2, 'stealth'), 'attacking reveals it');
+  R.endTurn(g, 1);
+  assert.ok(R.attackTargets(g, 0, a.uid).includes(s2.uid));
+});
+
+test('Relicbound 4.2 Twinstrike: two attacks per turn, never three, reset each turn; Charge and Rush still apply', () => {
+  const g = blank();
+  const t = put(g, 0, 'twinblade');
+  assert.ok(R.attack(g, 0, t.uid, 'hero'));
+  assert.ok(R.attack(g, 0, t.uid, 'hero'));
+  assert.ok(!R.attack(g, 0, t.uid, 'hero'), 'no third attack');
+  assert.equal(g.sides[1].hp, 26);
+  R.endTurn(g, 0); R.endTurn(g, 1);
+  assert.ok(R.attack(g, 0, t.uid, 'hero') && R.attack(g, 0, t.uid, 'hero'));
+  g.sides[0].hand = ['kaz', 'ravager'];
+  assert.ok(R.play(g, 0, 0));
+  const kaz = g.sides[0].board.at(-1);
+  assert.ok(R.attack(g, 0, kaz.uid, 'hero') && R.attack(g, 0, kaz.uid, 'hero'), 'Charge + Twinstrike hits the hero twice on arrival');
+  g.sides[0].mana = 10;
+  assert.ok(R.play(g, 0, 0));
+  const rav = g.sides[0].board.at(-1);
+  assert.ok(!R.attackTargets(g, 0, rav.uid).includes('hero'), 'Rush still cannot hit heroes on arrival');
+});
+
+test('Relicbound 4.2 Freeze: the minion misses its owner\'s next attack window, then thaws; resume keeps the freeze', () => {
+  const g = blank();
+  const foe = put(g, 1, 'golem');
+  g.sides[0].hand = ['frostbite'];
+  assert.ok(R.play(g, 0, 0, foe.uid));
+  assert.equal(foe.hp, 4);
+  assert.ok(foe.frozen && !foe.ready);
+  const saved = R.restore(R.snapshot(g));
+  assert.ok(saved.sides[1].board[0].frozen, 'freeze survives save and resume');
+  R.endTurn(g, 0);
+  assert.equal(R.attackTargets(g, 1, foe.uid).length, 0, 'frozen on its own turn');
+  assert.ok(!R.legalActions(g, 1).some((a) => a.k === 'attack'));
+  R.endTurn(g, 1);
+  assert.ok(!foe.frozen, 'thawed at the end of that turn');
+  R.endTurn(g, 0);
+  assert.ok(R.attackTargets(g, 1, foe.uid).length > 0, 'attacks normally the turn after');
+});
+
+test('Relicbound 4.2 Silence: removes keywords, Spellpower and triggers; stats stay; survives resume', () => {
+  const g = blank();
+  const wall = put(g, 1, 'guard');
+  const lich = put(g, 1, 'barrowlich');
+  const fam = put(g, 1, 'familiar');
+  g.sides[0].hand = ['hush', 'hush', 'hush'];
+  assert.ok(R.play(g, 0, 0, wall.uid));
+  assert.ok(!R.hasKw(wall, 'taunt') && wall.mute && wall.hp === 4);
+  assert.ok(R.play(g, 0, 0, lich.uid));
+  assert.ok(R.play(g, 0, 0, fam.uid));
+  assert.equal(R.spellpower(g, 1), 0, 'silenced Spellpower is gone');
+  const back = R.restore(R.snapshot(g));
+  assert.ok(back.sides[1].board.every((u) => u.mute && !u.kw.length));
+  const hp = g.sides[0].hp;
+  lich.hp = 0; R.processDeaths(g);
+  assert.equal(g.sides[0].hp, hp, 'a silenced Farewell does not fire');
+});
+
+test('Relicbound 4.2 Return: no Farewell, card goes back with base stats, tokens vanish, a full hand burns it', () => {
+  const g = blank();
+  const crawler = put(g, 1, 'cryptcrawler', { atk: 9, hp: 9, maxHp: 9 });
+  const sap = put(g, 1, 'sapling');
+  g.sides[0].hand = ['undertow', 'undertow'];
+  assert.ok(R.play(g, 0, 0, crawler.uid));
+  assert.deepEqual(g.sides[1].board.map((u) => u.id), ['sapling'], 'no Bone Rat: no Farewell on return');
+  assert.deepEqual(g.sides[1].hand, ['cryptcrawler']);
+  assert.ok(R.play(g, 0, 0, sap.uid));
+  assert.equal(g.sides[1].board.length, 0);
+  assert.deepEqual(g.sides[1].hand, ['cryptcrawler'], 'a token vanishes');
+  const full = blank();
+  const u = put(full, 1, 'wolf');
+  full.sides[1].hand = Array(R.HAND_MAX).fill('fox');
+  full.sides[0].hand = ['undertow'];
+  assert.ok(R.play(full, 0, 0, u.uid));
+  assert.equal(full.sides[1].hand.length, R.HAND_MAX);
+  assert.equal(full.sides[1].board.length, 0);
+  // Your own minion comes back to replay its Arrival.
+  const mine = blank();
+  const sc = put(mine, 0, 'scholar');
+  mine.sides[0].hand = ['tidalsurge'];
+  assert.ok(R.play(mine, 0, 0, sc.uid));
+  assert.ok(mine.sides[0].hand.includes('scholar') && mine.sides[0].hand.length === 2, 'returned and drew a card');
+});
+
+test('Relicbound 4.2 card generation: added cards are real, playable and respect the hand limit', () => {
+  const g = blank();
+  g.sides[0].hand = ['nerissa'];
+  assert.ok(R.play(g, 0, 0));
+  assert.deepEqual(g.sides[0].hand, ['riptide', 'riptide']);
+  const q = blank();
+  put(q, 0, 'runescribe');
+  q.sides[0].hand = ['spark'];
+  assert.ok(R.play(q, 0, 0, 'hero'));
+  assert.deepEqual(q.sides[0].hand, ['spark'], 'Spellbound adds a Spark');
+  q.sides[0].hand = Array(R.HAND_MAX).fill('spark');
+  assert.ok(R.play(q, 0, 0, 'hero'));
+  assert.equal(q.sides[0].hand.length, R.HAND_MAX, 'a full hand gains nothing');
+});
+
+test('Relicbound 4.2 restore keeps Twinstrike and Heroic state and rejects a rival power on the player', () => {
+  const g = R.battle(R.STARTER, 13, mulberry32(4), { power: 'chill', heroic: true });
+  assert.equal(g.sides[1].hp, R.BOSSES[13].hp + R.HEROIC_HP);
+  assert.equal(R.tierFor(13, g), 4);
+  const t = put(g, 0, 'twinblade');
+  g.sides[0].mana = 10;
+  assert.ok(R.attack(g, 0, t.uid, 'hero'));
+  const back = R.restore(R.snapshot(g));
+  assert.ok(back.heroic && back.tier === 4);
+  assert.ok(back.sides[0].board.at(-1).swung && back.sides[0].board.at(-1).ready, 'one swing used, one left');
+  const bad = R.snapshot(g); bad.sides[0].power = 'tidepull';
+  assert.equal(R.restore(bad), null);
+  const normal = R.battle(R.STARTER, 2, mulberry32(4));
+  assert.equal(R.tierFor(2, normal), R.BOSSES[2].ai);
+});
+
+test('Relicbound 4.2 Act III and every wandering rival play legal, finite duels at their own tier', () => {
+  for (let stage = R.ACT1 + R.ACT2; stage < R.BOSSES.length; stage++) {
+    const g = R.battle(R.STARTER, stage, mulberry32(stage * 31));
+    const steps = playOut(g, [2, R.tierFor(stage, g)]);
+    assert.notEqual(g.winner, null, R.BOSSES[stage].name);
+    assert.ok(steps < 4000);
+  }
+});
+
+test('Relicbound 4.2 progression: Act III opens after Act II, wanderers after two clears, Heroic only on cleared stages', () => {
+  const p = R.profile(null);
+  const W = R.CAMPAIGN;
+  assert.ok(!R.stageOpen(p, W), 'no wanderers for a new player');
+  R.reward(p, 0); R.reward(p, 1);
+  assert.ok(R.stageOpen(p, W) && R.stageOpen(p, R.BOSSES.length - 1));
+  assert.ok(!R.stageOpen(p, 12) && !R.stageOpen(p, 6));
+  const gold = p.gold, packs = p.packs;
+  const first = R.reward(p, W);
+  assert.ok(first.first && first.card === null);
+  assert.equal(p.gold - gold, R.wildGold(W, true));
+  assert.ok(p.packs > packs, 'first wandering win gives a pack');
+  assert.ok(R.stageCleared(p, W) && R.heroicOpen(p, W) && p.wild === 1);
+  const g0 = p.gold;
+  const again = R.reward(p, W, true);
+  assert.ok(!again.first && again.heroic);
+  assert.equal(p.gold - g0, R.wildGold(W, false) * 2, 'Heroic doubles replay gold');
+  assert.equal(p.heroics, 1);
+  for (let s = 2; s < 12; s++) R.reward(p, s);
+  assert.equal(p.unlocked, 6); assert.equal(p.unlocked2, 6);
+  assert.ok(R.stageOpen(p, 12) && !R.stageOpen(p, 13));
+  const r = R.reward(p, 12);
+  assert.equal(r.card, 'krakenmaw'); assert.equal(p.unlocked3, 1);
+  assert.ok(R.craftable(p, 'krakenmaw') && !R.craftable(p, 'twinfang'));
+  assert.ok(R.powersFor(p).some((pw) => pw.id === 'chill'));
+  // Heroic is never offered on a first clear, so a forged flag cannot double first-clear gold.
+  const q = R.profile(null);
+  const res = R.reward(q, 0, true);
+  assert.ok(res.first && !res.heroic);
+  assert.equal(res.gold, R.firstClearGold(0));
+});
+
+test('Relicbound 4.2 saves: new fields sanitize, V4 sees only Act I, a V4 rewrite keeps Act III via the mirror, backups import', () => {
+  const p = R.profile(null);
+  for (let s = 0; s < 13; s++) R.reward(p, s);
+  R.reward(p, R.CAMPAIGN + 3);
+  p.owned.thalassa = 1;
+  const saved = JSON.parse(JSON.stringify({ ...p, duel: null }));
+  const v4 = v4profile(saved);
+  assert.equal(v4.unlocked, 6, 'the V4 build sees its own six realms');
+  const merged = R.profile(R.mergeSaves(v4, saved));
+  assert.equal(merged.unlocked3, 1); assert.equal(merged.wildMask, 1 << 3); assert.equal(merged.owned.thalassa, 1);
+  const hostile = R.profile({ ...saved, unlocked3: 99, wildMask: -1, wild: 'x', heroics: 1e12, v: 2 });
+  assert.equal(hostile.unlocked3, 6); assert.equal(hostile.wildMask, 0); assert.equal(hostile.wild, 0); assert.equal(hostile.heroics, 999999);
+  const gated = R.profile({ ...saved, unlocked2: 3, unlocked3: 4, v: 2 });
+  assert.equal(gated.unlocked3, 0, 'Act III progress needs a finished Act II');
+  store.reset();
+  const exported = JSON.parse(store.exportText());
+  exported.saves.relics = saved;
+  const res = store.importText(JSON.stringify(exported));
+  assert.ok(res.ok, res.error);
+  assert.equal(store.relicsProfile().unlocked3, 1);
+  assert.equal(store.relicsProfile().wild, 1);
+  store.reset();
+});
+
+test('Relicbound 4.2 Auto-complete keeps a minion core even when cheap spells are plentiful', () => {
+  const p = R.profile(null);
+  for (const c of R.ALL) if (c.boss == null) p.owned[c.id] = R.copyLimit(c.id);
+  p.deck = [];
+  assert.ok(R.autoFill(p));
+  assert.ok(p.deck.filter((id) => R.CATALOG[id].type === 'unit').length >= 13);
+  assert.equal(R.deckProblems(p).length, 0);
 });

@@ -10,13 +10,8 @@ import * as bf from '../js/games/blockfit-core.js';
 import * as sv from '../js/games/survivor-core.js';
 import * as si from '../js/games/survivor-input.js';
 import { THEMES, themeForMonth } from '../js/games/survivor-themes.js';
-import * as cf from '../js/games/cafe-core.js';
-import * as cd from '../js/games/cafe-data.js';
-import { SCENES, PACES, sceneById } from '../js/games/lingo-scenes.js';
-import { buildQuiz, choicesFor } from '../js/games/cafe-lesson.js';
 import { mulberry32 } from '../js/games/rng.js';
 import * as es from '../js/games/estate-core.js';
-import * as dg from '../js/games/dungeon-core.js';
 import { median, createSpan } from '../js/checkin.js';
 
 const DAY = 86400000;
@@ -49,31 +44,33 @@ test('rotation counts plays and never locks a game', () => {
   const r = weekly.rotation(s, now);
   assert.equal(r.counts.blockfit, 4);
   assert.equal('locked' in r, false);
-  assert.deepEqual(r.remaining, ['cafe', 'survivor', 'estate', 'dungeon']);
-  for (const g of ['cafe', 'survivor', 'estate', 'dungeon']) s.push(mk(g, base + 5000));
+  assert.deepEqual(r.remaining, ['echo', 'memory', 'cup', 'conquest']);
+  for (const g of ['echo', 'memory', 'cup', 'conquest']) s.push(mk(g, base + 5000));
   assert.equal(weekly.rotation(s, now).complete, true);
 });
 
 test('overdue warns after 7+ days without a counted session, including never-played games', () => {
   const now = at(2026, 10, 15);
   assert.deepEqual(weekly.overdue([], now), []);
-  const s = [mk('blockfit', now - 3 * DAY), mk('cafe', now - 7 * DAY - 1000), mk('survivor', now - 20 * DAY), mk('estate', now - 1 * DAY, { c: false, d: 10 })];
+  const s = [mk('blockfit', now - 3 * DAY), mk('memory', now - 7 * DAY - 1000), mk('cup', now - 20 * DAY), mk('conquest', now - 1 * DAY, { c: false, d: 10 }), mk('cafe', now - 9 * DAY)];
   const due = weekly.overdue(s, now);
   const ids = due.map((x) => x.id);
   assert.ok(!ids.includes('blockfit'));
-  assert.ok(ids.includes('cafe'));
-  assert.equal(due[0].days, 20);
-  assert.ok(ids.includes('estate') && due.find((x) => x.id === 'estate').never, 'a too-short run does not count');
-  assert.ok(ids.includes('dungeon'));
+  assert.ok(ids.includes('memory'));
+  assert.ok(!ids.includes('cafe'), 'retired games are never reported as overdue');
+  assert.equal(due.find((x) => x.id === 'cup').days, 20);
+  assert.equal(due[0].days, 20, 'the most overdue first');
+  assert.ok(ids.includes('conquest') && due.find((x) => x.id === 'conquest').never, 'a too-short run does not count');
+  assert.ok(ids.includes('echo'));
   // a brand-new player is not nagged during their first week
   assert.deepEqual(weekly.overdue([mk('blockfit', now - 2 * DAY)], now), []);
 });
 
 test('short abandoned sessions do not count; completed or 60s sessions do', () => {
   const now = at(2026, 10, 15);
-  const s = [mk('cafe', now - 1000, { c: false, d: 20 }), mk('survivor', now - 900, { c: false, d: 61 }), mk('estate', now - 800, { c: true, d: 5 })];
+  const s = [mk('memory', now - 1000, { c: false, d: 20 }), mk('survivor', now - 900, { c: false, d: 61 }), mk('estate', now - 800, { c: true, d: 5 })];
   const r = weekly.rotation(s, now);
-  assert.equal(r.counts.cafe, 0);
+  assert.equal(r.counts.memory, 0);
   assert.equal(r.counts.survivor, 1);
   assert.equal(r.counts.estate, 1);
 });
@@ -646,217 +643,6 @@ test('Horde: every holiday theme is complete and the date picks one', () => {
   assert.equal(themeForMonth(12).id, 'winter');
 });
 
-// ---------- Lingo Café ----------
-test('Café: sentences are grammatical for every language, item and quantity', () => {
-  assert.equal(cd.sentence('es', [{ id: 'coffee', qty: 2 }, { id: 'croissant', qty: 1 }], 0), 'Quisiera dos cafés y un cruasán, por favor.');
-  assert.equal(cd.sentence('fr', [{ id: 'tea', qty: 1 }], 0), "Je voudrais un thé, s'il vous plaît.");
-  assert.equal(cd.sentence('de', [{ id: 'coffee', qty: 1 }, { id: 'cake', qty: 3 }], 0), 'Ich hätte gern einen Kaffee und drei Kuchen, bitte.');
-  assert.equal(cd.sentence('de', [{ id: 'bread', qty: 1 }], 2), 'Ein Brot, bitte.');
-  assert.equal(cd.english([{ id: 'orange', qty: 1 }, { id: 'apple', qty: 2 }]), 'an orange and 2 apples');
-  assert.equal(new Set(cd.ITEMS.map((x) => x.id)).size, cd.ITEMS.length);
-  for (const sc of SCENES) {
-    const pics = sc.items.map((id) => cd.itemById(id).emoji);
-    assert.equal(new Set(pics).size, pics.length, sc.id + ': every word in a scenario needs its own picture');
-  }
-  for (const x of cd.ITEMS) {
-    assert.match(x.id, /^[a-z0-9_.-]{1,32}$/);
-    for (const l of cd.LANGS) {
-      const f = x[l.id];
-      assert.ok(f.noun && f.one && f.pl, x.id + l.id);
-      for (const q of [1, 2, 3]) for (let fr = 0; fr < 4; fr++) assert.ok(cd.sentence(l.id, [{ id: x.id, qty: q }], fr).length > 8);
-    }
-  }
-  for (const l of cd.LANGS) assert.ok(cd.PHRASES[l.id].length >= 8);
-});
-
-function serveAll(shift, box, lang, wrongFirst) {
-  const s = cf.createShift({ lang, box, shift, seed: shift * 31 + 7 });
-  let guard = 0;
-  while (!s.over && guard++ < 20000) {
-    cf.tick(s, 0.1);
-    s.events.length = 0;
-    const c = s.slots.find((q) => q && q.state === 'waiting');
-    if (!c) continue;
-    cf.select(s, c.slot);
-    if (wrongFirst && c.wrong === 0) {
-      const bad = s.tray.find((id) => !c.order.some((o) => o.id === id));
-      for (let i = 0; i < c.qty; i++) cf.addToPlate(s, bad);
-      s.events.length = 0;
-      continue;
-    }
-    for (const o of c.order) for (let i = 0; i < o.qty; i++) cf.addToPlate(s, o.id);
-    s.events.length = 0;
-  }
-  return s;
-}
-
-test('Café: serving everything correctly finishes the shift and strengthens the words', () => {
-  const s = serveAll(1, {}, 'es', false);
-  assert.equal(s.reason, 'done');
-  assert.equal(s.served, s.total);
-  assert.equal(s.hearts, cf.HEARTS);
-  assert.ok(s.score > 0);
-  assert.equal(s.newIds.length, 4);
-  for (const id of s.newIds) assert.ok(s.box[id] >= 1, id + ' should have improved');
-  assert.ok(s.tray.length <= cf.TRAY_MAX);
-});
-
-test('Café: wrong plates teach the right answer, cost patience and never advance a word', () => {
-  const s = cf.createShift({ lang: 'fr', box: {}, shift: 1, seed: 3 });
-  for (let i = 0; i < 4; i++) cf.tick(s, 0.25);
-  const c = s.slots.find(Boolean);
-  const before = c.patience;
-  const wrongId = s.tray.find((id) => id !== c.order[0].id);
-  const r = cf.addToPlate(s, wrongId);
-  assert.equal(r.type, 'wrong');
-  assert.ok(r.text.length > 5 && r.en.length > 2, 'shows the sentence and its meaning');
-  assert.ok(c.patience < before);
-  assert.equal(s.combo, 0);
-  assert.equal(c.plate.length, 0);
-  assert.equal(s.box[c.order[0].id], 0);
-  const wrongEvent = s.events.find((e) => e.type === 'wrong');
-  assert.ok(wrongEvent && wrongEvent.order.length === 1);
-});
-
-test('Café: impatient customers leave, hearts run out, and the café closes', () => {
-  const s = cf.createShift({ lang: 'de', box: {}, shift: 1, seed: 11 });
-  let guard = 0;
-  while (!s.over && guard++ < 5000) {
-    cf.tick(s, 0.5);
-    s.events.length = 0;
-  }
-  assert.equal(s.over, true);
-  assert.ok(s.reason === 'closed' || s.reason === 'done');
-  assert.ok(s.hearts < cf.HEARTS);
-});
-
-test('Café: new words are introduced a few at a time and missed words come back first', () => {
-  assert.equal(cf.planNew({}, 1).length, 4);
-  const box = {};
-  for (const x of cd.ITEMS.slice(0, 6)) box[x.id] = 4;
-  box.tea = 0;
-  assert.equal(cf.planNew(box, 3).length, 3);
-  assert.equal(cf.planNew(Object.fromEntries(cd.ITEMS.map((x) => [x.id, 4])), 5).length, 0);
-  const tray = cf.buildTray({ ...box, ...Object.fromEntries(cd.ITEMS.slice(6, 14).map((x) => [x.id, 3])) }, []);
-  assert.ok(tray.includes('tea'), 'the word with the lowest box must be on the tray');
-  assert.ok(tray.length <= cf.TRAY_MAX);
-  for (const shift of [1, 3, 6, 9]) {
-    const sh = cf.createShift({ lang: 'es', box: {}, shift, seed: 5 });
-    for (let i = 0; i < 40; i++) {
-      const o = cf.makeOrder(sh);
-      assert.ok(o.length >= 1 && o.length <= cf.maxItemsFor(shift));
-      assert.ok(cf.orderTotal(o) <= 4);
-      if (!cf.quantitiesOn(shift)) assert.ok(o.every((x) => x.qty === 1));
-    }
-  }
-});
-
-test('Café lesson: quiz covers each word both ways, choices always include the answer', () => {
-  const ids = ['coffee', 'tea', 'water', 'bread'];
-  const rnd = mulberry32(5);
-  const q = buildQuiz(ids, rnd);
-  assert.equal(q.length, 8);
-  for (const id of ids) assert.deepEqual(q.filter((x) => x.id === id).map((x) => x.dir).sort(), ['pic2word', 'word2pic']);
-  for (let i = 0; i < 60; i++) {
-    for (const id of ids) {
-      const c = choicesFor(id, ids, rnd);
-      assert.equal(c.length, 4);
-      assert.equal(new Set(c).size, 4);
-      assert.ok(c.includes(id));
-    }
-  }
-  // fewer than four words today: topped up from the wider menu
-  const small = choicesFor('tea', ['tea', 'coffee'], rnd);
-  assert.equal(small.length, 4);
-  assert.ok(small.includes('tea'));
-});
-
-test('Café: words taught in the lesson become today\'s featured words and keep their starting box', () => {
-  const fresh = cf.planNew({}, 1);
-  const s = cf.createShift({ lang: 'fr', box: Object.fromEntries(fresh.map((id) => [id, 1])), shift: 1, seed: 4, featured: fresh });
-  assert.deepEqual(s.newIds, fresh);
-  for (const id of fresh) assert.equal(s.box[id], 1, 'lesson progress is kept');
-  assert.equal(s.tray.length, 4);
-  // every order in the first shift uses only the taught words
-  for (let i = 0; i < 30; i++) for (const o of cf.makeOrder(s)) assert.ok(fresh.includes(o.id));
-  // without a lesson the shift still introduces words by itself
-  const plain = cf.createShift({ lang: 'fr', box: {}, shift: 1, seed: 4 });
-  assert.equal(plain.newIds.length, 4);
-  for (const id of plain.newIds) assert.equal(plain.box[id], 0);
-});
-
-test('Scenarios: every scenario is complete in every language and builds correct requests', () => {
-  assert.equal(SCENES.length, 6);
-  assert.deepEqual(SCENES.map((x) => x.id), ['cafe', 'shop', 'home', 'travel', 'flight', 'hotel']);
-  for (const sc of SCENES) {
-    assert.ok(sc.items.length >= 12, sc.id + ' has enough words');
-    assert.equal(new Set(sc.items).size, sc.items.length);
-    for (const id of sc.items) assert.ok(cd.itemById(id), sc.id + ' uses unknown word ' + id);
-    assert.ok(sc.name && sc.role && sc.people && sc.blurb && sc.look.icon && sc.look.tray);
-    assert.equal(sc.stations.en.length, 4);
-    for (const l of cd.LANGS) {
-      assert.equal(sc.frames[l.id].length, sc.en.length, `${sc.id} ${l.id}: each pattern has an English meaning`);
-      assert.equal(sc.stations[l.id].length, 4);
-      assert.ok(sc.phrases[l.id].length >= 5);
-      for (let f = 0; f < sc.en.length; f++) {
-        for (const id of sc.items) {
-          const t = cd.sentence(l.id, [{ id, qty: 1 }], f, sc.id);
-          assert.ok(t.toLowerCase().includes(cd.itemById(id)[l.id].one.toLowerCase()), `${sc.id}/${l.id}: "${t}"`);
-          assert.match(t, /[.?!]$/);
-          assert.ok(!/\s[,.]/.test(t), 'no space before a comma or period: ' + t);
-        }
-      }
-    }
-  }
-  assert.equal(cd.sentence('de', [{ id: 'blanket', qty: 1 }], 0, 'flight'), 'Könnten Sie mir eine Decke bringen?');
-  assert.equal(cd.sentence('fr', [{ id: 'hat', qty: 1 }], 1, 'shop'), 'Vous avez un chapeau ?');
-  assert.equal(cd.sentence('es', [{ id: 'spoon', qty: 2 }], 0, 'home'), '¿Me pasas dos cucharas?');
-  assert.equal(cd.sentence('de', [{ id: 'hat', qty: 1 }], 2, 'shop'), 'Ich möchte einen Hut kaufen.');
-  assert.equal(cd.englishLine([{ id: 'key', qty: 1 }], 2, 'hotel'), 'Do you have a key?');
-});
-
-test('Scenarios: the home-screen shortcuts point at the right scenarios', async () => {
-  const { GAMES } = await import('../js/registry.js');
-  const lingo = GAMES.find((g) => g.id === 'cafe');
-  assert.equal(lingo.quick.length, SCENES.length);
-  lingo.quick.forEach((q, i) => {
-    assert.equal(q.value, i);
-    assert.ok(SCENES[i].name.toLowerCase().includes(q.label.toLowerCase()) || q.label === 'Station' || q.label === 'Shop', q.label);
-    assert.equal(q.icon, SCENES[i].look.icon);
-  });
-});
-
-test('Scenarios: shifts only use their own words, words carry over between scenarios, pace changes patience', () => {
-  for (const sc of SCENES) {
-    const sh = cf.createShift({ lang: 'fr', box: {}, shift: 1, seed: 3, scene: sc.id });
-    assert.equal(sh.scene, sc.id);
-    assert.deepEqual(sh.newIds, sc.items.slice(0, 4));
-    for (const id of sh.tray) assert.ok(sc.items.includes(id));
-    for (let i = 0; i < 20; i++) for (const o of cf.makeOrder(sh)) assert.ok(sc.items.includes(o.id));
-  }
-  // a word learned at the café is already known on the plane
-  const box = { coffee: 3, tea: 2, water: 1 };
-  const plane = cf.planNew(box, 2, 'flight');
-  assert.ok(!plane.includes('coffee') && !plane.includes('water'));
-  const tray = cf.buildTray({ ...box, juice: 0 }, ['juice'], 'flight');
-  assert.ok(tray.includes('coffee') && tray.includes('water'), 'known shared words come back for review');
-  assert.ok(!tray.includes('cake'), 'café-only words stay at the café');
-  const patience = (pace) => {
-    const sh = cf.createShift({ lang: 'es', box: {}, shift: 1, seed: 8, scene: 'hotel', pace });
-    for (let i = 0; i < 4; i++) cf.tick(sh, 0.25);
-    return sh.slots.find(Boolean).max;
-  };
-  assert.ok(patience('relaxed') > patience('normal') && patience('normal') > patience('rush'));
-  assert.equal(PACES.length, 3);
-  assert.equal(sceneById('nope').id, 'cafe', 'unknown scenario ids fall back safely');
-});
-
-test('Café: shift results survive the storage sanitizer', () => {
-  const s = serveAll(2, { coffee: 2, tea: 1 }, 'es', true);
-  const clean = sanitize({ skills: { cafe_es: { rung: 1, box: s.box } } });
-  assert.deepEqual(clean.skills.cafe_es.box, s.box);
-});
-
 // ---------- Tycoon Row ----------
 function checkEstate(s) {
   for (const p of s.players) {
@@ -1042,119 +828,6 @@ test('Tycoon: rivals chat in character and the human can react', () => {
   assert.ok(said >= 12, 'the table should not be silent: ' + said);
 });
 
-// ---------- Deep Delve ----------
-test('Delve: every floor is connected, the stairs can be reached without touching a trap', () => {
-  for (let seed = 1; seed <= 60; seed++) {
-    for (let floor = 1; floor <= dg.MAX_FLOOR; floor++) {
-      const L = dg.generateFloor(floor, seed);
-      const d = dg.distances(L.tiles, L.start);
-      for (let i = 0; i < dg.W * dg.H; i++) if (L.tiles[i]) assert.ok(d[i] >= 0, 'unreachable open tile');
-      const traps = new Set(L.traps.map((t) => t.y * dg.W + t.x));
-      const safe = dg.distances(L.tiles, L.start, traps);
-      assert.ok(safe[L.stairs.y * dg.W + L.stairs.x] >= 0, 'a safe route to the stairs must exist');
-      const spots = [L.start, L.stairs, ...L.traps, ...L.gems, ...L.hearts, ...L.enemies].map((q) => q.y * dg.W + q.x);
-      assert.equal(new Set(spots).size, spots.length, 'nothing shares a tile');
-      for (const q of spots) assert.equal(L.tiles[q], 1, 'everything stands on open floor');
-      for (const e of L.enemies) assert.ok(d[e.y * dg.W + e.x] >= 7, 'monsters start far from you');
-      assert.equal(L.traps.length <= Math.min(2 + floor, 11), true);
-    }
-  }
-});
-
-test('Delve: the hero can never enter a wall or leave the grid, whatever you press', () => {
-  for (let seed = 1; seed <= 30; seed++) {
-    const g = dg.createGame(seed);
-    dg.endPreview(g);
-    let r = seed * 977;
-    const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 1500 && !g.over; i++) {
-      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [0, 0], [2, 0]];
-      const [dx, dy] = dirs[Math.floor(rnd() * dirs.length)];
-      const before = { ...g.pos };
-      const res = dg.move(g, dx, dy);
-      g.events.length = 0;
-      if (g.preview) dg.endPreview(g);
-      assert.ok(g.pos.x >= 0 && g.pos.y >= 0 && g.pos.x < dg.W && g.pos.y < dg.H);
-      assert.equal(g.level.tiles[g.pos.y * dg.W + g.pos.x], 1, 'standing in a wall');
-      if (!res.moved) assert.ok(g.pos.x === before.x && g.pos.y === before.y || res.descended);
-      assert.ok(g.hp >= 0 && g.hp <= g.maxHp);
-    }
-  }
-});
-
-test('Delve: traps cost a heart once and stay marked, monsters strike only after you step beside them', () => {
-  const g = dg.createGame(4);
-  dg.endPreview(g);
-  const t = g.level.traps[0];
-  // put the hero next to the trap on an open tile
-  const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => dg.isOpen(g, t.x + dx, t.y + dy));
-  g.pos = { x: t.x + open[0], y: t.y + open[1] };
-  g.level.enemies = [];
-  const hp = g.hp;
-  dg.move(g, -open[0], -open[1]);
-  assert.equal(g.hp, hp - 1);
-  assert.equal(t.revealed, true);
-  g.events.length = 0;
-  // enemy logic
-  const h = dg.createGame(8);
-  dg.endPreview(h);
-  h.level.traps = [];
-  h.level.gems = [];
-  h.level.hearts = [];
-  const pos = { x: 1, y: dg.H - 2 };
-  h.pos = { ...pos };
-  const next = [[0, -1], [1, 0]].find(([dx, dy]) => dg.isOpen(h, pos.x + dx, pos.y + dy));
-  const two = { x: pos.x + next[0] * 2, y: pos.y + next[1] * 2 };
-  if (dg.isOpen(h, two.x, two.y)) {
-    h.level.enemies = [{ id: 1, x: two.x, y: two.y, kind: 'skeleton', hp: 1, rest: false }];
-    const before = h.hp;
-    dg.wait(h); // it walks next to you but cannot hit this turn
-    assert.equal(h.hp, before);
-    assert.equal(Math.abs(h.level.enemies[0].x - h.pos.x) + Math.abs(h.level.enemies[0].y - h.pos.y), 1);
-    const e = h.level.enemies[0];
-    dg.move(h, e.x - h.pos.x, e.y - h.pos.y); // you strike first and it falls
-    assert.equal(h.level.enemies.length, 0);
-    assert.equal(h.kills, 1);
-    assert.equal(h.hp, before);
-  }
-});
-
-test('Delve: descending, tap-to-walk paths and fog of war', () => {
-  const g = dg.createGame(6);
-  assert.equal(g.preview, true);
-  dg.endPreview(g);
-  const L = g.level;
-  g.level.traps = [];
-  g.level.enemies = [];
-  // fog: only a small area around the start is known
-  const known = L.seen.reduce((n, v) => n + v, 0);
-  assert.ok(known > 5 && known < dg.W * dg.H * 0.5);
-  // walk the real route to the stairs: path only exists over explored tiles, so explore as we go
-  let guard = 0;
-  while (g.floor === 1 && !g.over && guard++ < 400) {
-    const dist = dg.distances(g.level.tiles, g.pos);
-    const goal = g.level.stairs;
-    // step to the neighbor closest to the stairs
-    const back = dg.distances(g.level.tiles, goal);
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => dg.isOpen(g, g.pos.x + dx, g.pos.y + dy));
-    dirs.sort((a, b) => back[(g.pos.y + a[1]) * dg.W + g.pos.x + a[0]] - back[(g.pos.y + b[1]) * dg.W + g.pos.x + b[0]]);
-    dg.move(g, dirs[0][0], dirs[0][1]);
-    g.events.length = 0;
-    void dist;
-  }
-  assert.equal(g.floor, 2);
-  assert.equal(g.preview, true, 'each new floor starts with a study period');
-  assert.ok(dg.previewSeconds(2) > dg.previewSeconds(9));
-  // tap-to-walk only routes through tiles you have seen
-  dg.endPreview(g);
-  const far = g.level.stairs;
-  assert.equal(dg.pathTo(g, far.x, far.y), null, 'cannot path to unexplored stairs');
-  const near = [[1, 0], [0, -1]].map(([dx, dy]) => ({ x: g.pos.x + dx, y: g.pos.y + dy })).find((q) => dg.isOpen(g, q.x, q.y));
-  const path = dg.pathTo(g, near.x, near.y);
-  assert.equal(path.length, 1);
-  assert.ok(dg.scoreOf(g) >= 150);
-});
-
 // ---------- check-in ----------
 test('Check-in median and digit-span staircase', () => {
   assert.equal(median([300, 200, 250]), 250);
@@ -1180,15 +853,17 @@ test('defaults are safe: battery saver on, nothing else surprising', () => {
 // New games and release invariants.
 import * as cc from '../js/games/cards-core.js';
 import * as co from '../js/games/conquest-core.js';
-import * as brain from '../js/games/brain-core.js';
+import * as orbit from '../js/games/orbit-core.js';
+import { LEVELS as ORBIT_LEVELS } from '../js/games/orbit-levels.js';
+import * as vault from '../js/games/vault-core.js';
 import { GAMES as library } from '../js/registry.js';
-test('all ten registered games load and preserve original game IDs', async()=>{assert.equal(library.length,10);assert.deepEqual(new Set(library.map(x=>x.id)),new Set(weekly.GAME_IDS));for(const g of library)assert.equal(typeof (await g.load()).mount,'function');});
+test('all registered games load and match the playable game IDs', async()=>{assert.equal(library.length,9);assert.deepEqual(new Set(library.map(x=>x.id)),new Set(weekly.GAME_IDS));for(const g of library)assert.equal(typeof (await g.load()).mount,'function');});
 test('Relicbound deck, collection, progression and crafting are validated',()=>{const p=cc.profile();assert.equal(p.deck.length,20);assert.equal(cc.CARDS.length,32);assert.equal(cc.reward(p,2),null);let r=cc.reward(p,0);assert.equal(r.card,'wisp');assert.equal(p.unlocked,1);assert.equal(p.owned.wisp,1);assert.equal(cc.reward(p,0).card,null);assert.ok(cc.craft(p,'wisp'));assert.equal(p.owned.wisp,2);assert.ok(!cc.craft(p,'wisp'));const q=cc.profile({deck:['__proto__','wisp','wisp','wisp'],owned:{wisp:99},unlocked:999,gold:-5});assert.deepEqual(q.deck,['wisp','wisp']);assert.equal(q.unlocked,6);assert.equal(q.gold,0);});
 test('Relicbound turn rules: mana, summoning sickness, Charge, Taunt and simultaneous combat',()=>{const g=cc.battle(cc.STARTER,0,mulberry32(5));const [a,b]=g.sides;a.mana=10;a.hand=['wolf','rider','bolt'];assert.ok(cc.play(g,0,0));assert.ok(!cc.attack(g,0,a.board[0].uid,'hero'));assert.ok(cc.play(g,0,0));assert.ok(a.board[1].ready);b.board=[{id:'guard',uid:99,atk:1,hp:4,ready:true}];assert.ok(!cc.attack(g,0,a.board[1].uid,'hero'));assert.ok(cc.attack(g,0,a.board[1].uid,99));assert.equal(b.board[0].hp,1);assert.equal(a.board[1].hp,1);assert.ok(cc.play(g,0,0,'hero'));assert.equal(b.hp,17);assert.equal(a.mana,3);});
 test('Relicbound six CPU decks play legal finite turns with fatigue',()=>{for(let stage=0;stage<6;stage++){const g=cc.battle(cc.STARTER,stage,mulberry32(stage+1));let steps=0;while(g.winner===null&&steps++<1500){if(g.turn===0){cc.endTurn(g,0);}else cc.cpuStep(g,stage);}assert.notEqual(g.winner,null);assert.ok(steps<1500);assert.ok(g.sides.every(s=>s.board.length<=7&&s.mana>=0&&s.hand.length<=10));}});
-test('Dominion reinforcement, dice ties, capture, fortification and adjacency',()=>{const g=co.create(mulberry32(12));assert.deepEqual([0,1,2].map(p=>g.tiles.filter(x=>x.owner===p).length),[8,8,8]);g.tiles[0]={owner:0,troops:5};g.tiles[1]={owner:1,troops:1};g.tiles[6]={owner:0,troops:3};assert.ok(co.reinforce(g,0,0,g.reserve));assert.equal(g.phase,'attack');assert.equal(co.adjacent(5,6),false);assert.equal(co.adjacent(2,8),false);assert.equal(co.adjacent(0,6),true);assert.equal(co.assault(g,0,0,1,()=>.5).al,1);let rolls=[.99,.99,.99,0];assert.ok(co.assault(g,0,0,1,()=>rolls.shift()).conquered);assert.equal(g.tiles[1].owner,0);assert.ok(co.fortify(g,0,0,6,1));assert.ok(!co.fortify(g,0,0,6,1));assert.ok(co.next(g));});
-test('Dominion CPU turns terminate and maintain positive troops',()=>{const g=co.create(mulberry32(3));co.reinforce(g,0,g.tiles.findIndex(t=>t.owner===0),g.reserve);co.next(g);let i=0;while(g.turn!==0&&g.winner===null&&i++<500)co.cpu(g,mulberry32(i));assert.ok(i<500);assert.ok(g.tiles.every(t=>t.troops>0));});
-test('Orbit Cup all eight levels have a solution using the actual sliders',()=>{for(const l of brain.CUP_LEVELS){let solved=false;for(let a=15;a<=85&&!solved;a++)for(let p=120;p<=540;p+=5)if(brain.path(a,p,l).hit){solved=true;break;}assert.ok(solved,JSON.stringify(l));}});
-test('Mind Vault contains exactly two of every symbol',()=>{for(const n of [6,8,12]){const b=brain.pairs(n,mulberry32(n));assert.equal(b.length,n*2);for(let i=0;i<n;i++)assert.equal(b.filter(x=>x===i).length,2);}});
+test('Dominion (4.2 successor): reinforcement, capture, fortification and adjacency on the hex map',()=>{const g=co.create({players:3},mulberry32(12));const n=[0,1,2].map(p=>co.owned(g,p));assert.equal(n.reduce((a,b)=>a+b),36);assert.ok(Math.max(...n)-Math.min(...n)<=1);g.turn=0;g.pendingBandit=false;g.phase='draft';const mine=g.tiles.findIndex((t,i)=>t.o===0&&co.ADJ[i].some(j=>g.tiles[j].o!==0));g.reserve=1;assert.ok(co.reinforce(g,0,mine,1));assert.equal(g.phase,'attack');const foe=co.ADJ[mine].find(j=>g.tiles[j].o!==0);assert.ok(co.adjacent(mine,foe)&&co.adjacent(foe,mine));g.tiles[mine].t=60;g.tiles[foe].t=1;g.tiles[foe].fort=0;assert.ok(co.blitz(g,0,mine,foe).conquered);assert.ok(co.move(g,0,g.pending.max));assert.equal(g.tiles[foe].o,0);const to=co.reach(g,foe)[0];if(to!==undefined)assert.ok(co.fortify(g,0,foe,to,1));assert.ok(co.endTurn(g,0));});
+test('Dominion CPU turns terminate and maintain positive troops',()=>{const g=co.create({players:4,skill:2},mulberry32(3));g.pendingBandit&&co.placeBandit(g,0,co.banditTargets(g,0)[0]);while(g.reserve)co.reinforce(g,0,g.tiles.findIndex(t=>t.o===0),g.reserve)||co.tradeCards(g,0);co.endTurn(g,0);let i=0;while(g.turn!==0&&g.winner===null&&i++<3000)co.cpuStep(g);assert.ok(i<3000);assert.ok(g.tiles.every(t=>t.t>0));});
+test('Orbit Cup (4.2 successor): every level has a solution using the actual controls',()=>{assert.equal(ORBIT_LEVELS.length,24);for(const l of ORBIT_LEVELS){const [a0,a1]=orbit.angleRange(l),[p0,p1]=orbit.powerRange(l);const s=l.sol;assert.ok(s.angle>=a0&&s.angle<=a1&&s.power>=p0&&s.power<=p1,l.name+' solution is reachable');assert.ok(orbit.fly(l,s.angle,s.power,s.choice||[]).hit,l.name);}});
+test('Mind Vault contains exactly two of every symbol',()=>{for(let lv=0;lv<vault.PAIR_LEVELS.length;lv++){const s=vault.createPairs(lv,mulberry32(lv+1));const n=s.n;assert.equal(s.tiles.length,n*2);for(const v of new Set(s.tiles))assert.equal(s.tiles.filter(x=>x===v).length,2);assert.equal(new Set(s.tiles).size,n);}});
 test('Classic Blocks does not time out or trigger twists',()=>{const g=bf.createGame(5,true);g.elapsed=bf.TIME_LIMIT_MS+1;bf.tick(g,1);assert.ok(!g.over);g.level=2;g.pieces=100;bf.hardDrop(g);assert.equal(g.twist,null);});
 test('Blood Moon has extended duration but original Horde runs stay four minutes',()=>{assert.equal(sv.createRun(1).duration,240);assert.equal(sv.createRun(1,{duration:sv.LONG_RUN_SECONDS}).duration,480);});

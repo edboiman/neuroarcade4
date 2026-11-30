@@ -7,6 +7,7 @@ os.makedirs(OUT, exist_ok=True)
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--bind', '127.0.0.1', '--directory', ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 URL = f'http://localhost:{PORT}/'
+EXPECTED = 9  # playable games in 4.3 (Gloop Ranch added; Lingo, Deep Delve and Classic Blocks retired)
 results = {'errors': [], 'games': {}, 'offline_games': {}}
 def run():
   with sync_playwright() as p:
@@ -30,7 +31,7 @@ def run():
       return ver + ' | ' + t
     results['settings_online'] = settings_line()
     names = page.eval_on_selector_all('.library-select option', 'os=>os.map(o=>o.textContent)')
-    assert len(names) == len(set(names)) == 10, names
+    assert len(names) == len(set(names)) == EXPECTED, names
     def visit(store, phase):
       for i, n in enumerate(names):
         e0 = len(errs)
@@ -74,7 +75,7 @@ print(json.dumps(results, indent=1))
 
 assert not results['errors'], results['errors']
 for phase in ['games', 'offline_games']:
-  assert len(results[phase]) == 10
+  assert len(results[phase]) == EXPECTED
   for game, result in results[phase].items():
     assert result['opened'] and result['back_to_hub'] and result['text'], (phase, game, result)
 for key in ['settings_online', 'settings_offline']:

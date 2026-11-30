@@ -20,6 +20,12 @@ def deploy(src, stale_from=None, stale_files=()):
     shutil.copytree(src, SITE, ignore=shutil.ignore_patterns('.git', 'project', 'tools', '.github'))
     for f in stale_files:
         shutil.copy(os.path.join(stale_from, f), os.path.join(SITE, f))
+    # Stamp every deployed file with the deploy time, as a real host does. Without this, a checkout older than the
+    # previous deploy answers the browser's If-Modified-Since check with 304 and the update is never seen.
+    now = time.time()
+    for d, _, files in os.walk(SITE):
+        for f in files:
+            os.utime(os.path.join(d, f), (now, now))
 
 
 def settings(page):
@@ -139,7 +145,7 @@ def main():
         R['stale_deploy_settings'] = settings(page)[0]
         back_to_hub(page)
         page = fresh_window(ctx, page, offline=True)
-        page.select_option('.library-select', '9')
+        page.select_option('.library-select', label='Mind Vault')
         page.click('.play-btn')
         page.wait_for_selector('.screen.game')
         page.wait_for_timeout(800)
@@ -150,6 +156,9 @@ def main():
 
         # ---- completing the deploy delivers the next release ----
         deploy(NEXT)
+        page = fresh_window(ctx, page, offline=False)
+        # The browser installs the corrected release in the background; reopen once more, as a user would.
+        page.wait_for_timeout(4000)
         page = fresh_window(ctx, page, offline=False)
         page.wait_for_function("v => navigator.serviceWorker.getRegistration().then(async r => !!r.waiting || (await (await fetch('js/version.js')).text()).includes(v))", arg=want, timeout=60000)
         if page.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r.waiting)"):
