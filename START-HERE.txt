@@ -1,0 +1,13 @@
+Neuro Arcade 4.5 RC1 · GitHub Pages
+
+1. Extract this outer kit once. Keep arcade-site.zip compressed.
+2. Open your existing repo on GitHub. Under Settings > Pages choose GitHub Actions as the source.
+3. On main, upload arcade-site.zip to the repository root.
+4. Add the included workflow as .github/workflows/publish-arcade.yml on main.
+   On Ubuntu press Ctrl+H in Files to show the .github directory.
+   In GitHub's web editor, Add file > Create new file lets you type the entire path and paste the YAML.
+5. The Publish packaged arcade workflow runs when both files are present. Check its status under Actions.
+   Future releases using this workflow need only replace arcade-site.zip.
+
+The workflow publishes the contents of the ZIP at the existing Pages address.
+It does not copy loose files from the old site into the published arcade.
