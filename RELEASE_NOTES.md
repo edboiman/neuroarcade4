@@ -1,4 +1,126 @@
+## 4.6 RC2 · Living reef, design fixes, update reliability
+
+Built from 4.6 RC1 (release ebc7720c22 → 5af5210c66). No game, ID, storage key or save field was added, renamed or removed.
+
+- **Lantern Reef tank rebuilt** (`js/games/reef-tank.js`, new). The old tank slid CSS sprites left and right, rebuilt every fish on each button press and once a minute (restarting the motion), and froze completely when the phone had animations reduced. The tank is now a canvas simulation: fish steer and wander in species-specific depth bands, neon tetras school, corys forage on the sand, firefish hover and dart, shy species hide in plants, bodies turn and tilt, tails undulate. Jellies pulse, drift to their own depths and trail tentacles. Food sinks and fish chase and eat it. Also bubbles, light rays, surface shimmer, drifting motes and swaying foreground plants. Fish are about a third of their former size and juveniles grow visibly. Tap the water to feed, or tap a fish to see its name. Reduce motion slows the tank instead of freezing it. Saves are unchanged (`reef-core.js` untouched).
+- **Reef panel redesign:** segmented tabs, species cards with portraits, locked species shown as silhouettes with their unlock hint, illustrated habitat cards, layout and neglect settings as two-way toggles.
+- **Design fixes:** option chips in Dominion, Echo Grid, Tycoon Row and Relicbound used 1.4rem emoji-sized type, so labels overflowed ("Dominance", "Mediterranean"). Text chips now use UI type. Holiday Horde's emoji pickers keep the large size. Tycoon Row's board atlas is a three-column row. The board centre had beige boxes over dark map art from three conflicting style passes; it is now one dark glass panel. Property names wrap onto two lines instead of being cut off. Block Fit's background art contained block-like shapes that looked like settled pieces; it is dimmed to a faint texture.
+- **Offline update fix:** a fully verified new release used to wait until Settings → Restart was pressed or every window closed. An installed Android app that is only backgrounded never closes, so it could stay on an old release indefinitely, which looked like a stale-cache glitch. The waiting release now applies automatically at launch and when you return to the home screen after 15 s or more in the background. It never applies during a game. The service worker also caches its release check, so each asset request is one cache lookup instead of two plus a text read.
+- **Validation (Chromium):**
+  - Results: `npm run check` passed 130 of 130 tests (one new reef sprite test). `upgrade_test.py` passed from 4.6 RC1, with saves migrated and preserved. `update_restart.py` passed. `p0_smoke.py` opened all nine games online and after a cold offline relaunch.
+  - New scenario: an update waits and the app reloads. This build lands on the new release, and RC1 stayed on the old one.
+  - CSP and motion: a strict-CSP playthrough of all nine games logged zero console errors. With OS reduced motion on, the tank still animates.
+  - Not run: physical-phone acceptance.
+
+## 4.6 RC1 · Lantern Reef and Relic Conclave
+
+Based on 4.5. Lantern Reef replaces the farm. Relicbound has 208 cards and a separate offline auto-battler. Orbit Cup shows a short launch line from the first attempt. Holiday Horde updates movement response, stride timing and crypt art. Tycoon Row adds illustrated deeds and a new Midnight Atlas skyline.
+
+## 4.5 RC1 — November 30, 2026
+
+Validation: 127 automated tests passed. In Chromium at 360 × 640, a duel opened with labeled mana. Event Horizon, Mirror Maze, Gravity Lens and Singularity each passed three consecutive misses, guide toggle, adjustment and successful relaunch through the game UI. Installed phone upgrade and live GitHub deployment are pending.
+
+Built from 4.4 RC1. Alderbrook Farm replaces Gloop Ranch. The farm saves crop deadlines, market inventory, irrigation and daily trivia rewards. Retired game IDs remain reserved.
+
+Orbit Cup unlocks its optional trajectory guide after three misses per level. Retry controls retain the last settings. Relicbound adds twenty Wayfarers, pack-history sorting, mana labels and an in-duel ability reader. Holiday Horde adds faster manual fire, thumb-relative steering and a new Blood Moon sprite atlas. Tycoon Row adds Great Lakes, Mediterranean and Midnight Atlas boards and additional rival dialogue.
+
+## 4.4.0-rc.1 · Illustrated arcade
+
+The starting point is the supplied 4.3 candidate. All nine registry IDs and their order match the baseline. This package contains the runnable static app, sources, artwork and review evidence. See project/REVIEW_LOG.md for verification and outstanding phone checks.
+
 # Neuro Arcade — release notes
+
+## Candidate 4.3: Gloop Ranch, simpler Block Fit, no weekly rotation, calmer Echo Grid (NOT YET APPROVED)
+Status: branch `feature/ranch-classic` on top of the 4.2 candidate. Astra review: **not run**. Phone acceptance: **not run**. Do not deploy without owner approval. 60 offline files.
+
+### What changes for you
+- **New: Gloop Ranch.** A slime-ranching game built for phones, seen from above. You:
+  - vacuum up gloops in the wild and shoot them into Pens on your ranch;
+  - feed them fruit, vegetables or hens grown in Gardens and Coops;
+  - sell the gems they make at the Exchange, where prices drift daily and drop if you flood one kind.
+
+  Gloops that eat another kind's gem become hybrids that give double; a hybrid that eats a third kind turns into Murk, which water from the well dissolves. There are four areas (ranch, Sunny Meadow, Ember Dunes, Crystal Grotto), six gloop kinds, building upgrades and a shop.
+  - **Controls:** a joystick appears wherever your left thumb lands; hold Vac and tap Shoot with the right; tank slots sit along the bottom.
+  - **Direction:** a goal track at the top shows what to do next.
+  - **Modes:** Ranch, Casual (no Murk) and Rush (five days, fixed prices).
+  - **Saving:** automatic.
+- **Block Fit is now classic falling blocks.** Endless Marathon, or a three-minute Timed run. No rule twists. Ten colour themes unlock as you clear rows, clear four at once, reach levels and set scores.
+- **No more weekly rotation.** No required games, no reminders, no new-week screen. The home screen shows sessions this week and your streak of days played.
+- **Echo Grid no longer flashes.** One marker glides to each new square and stays visible; a small number shows each new beat. Feedback is quiet text.
+- **Offline:** every game was played after cutting the network and restarting the app (browser test).
+
+### Phone acceptance checklist additions (owner)
+- [ ] Gloop Ranch: walk to the Meadow, vacuum three Pips, come back, build a Pen, shoot them in, feed them, sell gems. Check the joystick and Vac and Shoot buttons feel right with two thumbs. Leave and reopen: the ranch is as you left it.
+- [ ] Block Fit: play Marathon and Timed, choose a theme, check a theme unlocks after clearing 40 rows.
+- [ ] Echo Grid: confirm nothing flashes.
+- [ ] Home screen: no rotation bar or reminders.
+- [ ] Airplane mode: fully close, reopen, play every game for a minute.
+
+### Verification performed for this candidate
+- `npm run check`: **132/132 pass**, audit pass.
+- New tests: Gloop Ranch (8), Block Fit modes and themes (2), day streak (1).
+- Chromium (Playwright) at 390x844:
+  - Installed online, then the network was cut and the app restarted.
+  - Every game was played offline: Gloop Ranch (joystick, Vac, travel, save), Block Fit Timed, Echo Grid (no flashing cells), a Relicbound duel turn, a Dominion turn, an Orbit Cup solve, Mind Vault, Holiday Horde and Tycoon Row.
+  - A backup export worked offline.
+  - Zero network requests and zero console errors.
+- All five repository browser scripts pass, including the upgrade from the real 4.0 build.
+- These are browser checks, **not** phone checks.
+
+### Known limitations
+- Gloop Ranch art is simple code-drawn shapes, with no sound.
+- Gloop Ranch balance is untested by people.
+- The design overhaul is still the next milestone.
+
+## Candidate 4.2 — library revamp: three games retired, Echo Grid added, Dominion, Orbit Cup and Mind Vault rebuilt, Relicbound expanded (NOT YET APPROVED)
+Status: implementation candidate on branch `feature/library-revamp`, built on the owner-supplied 4.1 retested build. Independent Astra review: **not run**. Installed-phone acceptance: **not run**. Do not deploy until both pass and the owner approves. Settings shows the runtime version and 57 offline files.
+
+### What changes for you
+- **Retired at your request: Lingo, Deep Delve and Classic Blocks.** They no longer appear on the home screen. Their play history, language progress and settings stay in your saved data and backups; nothing is erased. Block Fit is now the only falling-block game.
+- **New: Echo Grid** (replaces Deep Delve as the memory game). Adaptive n-back working-memory training: a square flashes each beat and you tap when it matches N beats ago. Single, Dual (position + colour) and Triple (+ shape) modes, three paces. N rises at 85% and falls below 65%, and your level is remembered per mode.
+- **Dominion rebuilt as grand strategy.** A 36-hex world with six continents and sea lanes against two or three CPU empires (Recruit, Veteran or Warlord), with Conquest or Dominance victory.
+  - Risk-style: up to three attacking dice against two, war cards traded for growing troop bonuses, fortifying along a chain of your own hexes.
+  - Catan-inspired: each turn's dice roll pays Grain, Timber or Ore from numbered hexes. A 7 brings the Bandit, which halves big hoards and lets you block and rob an enemy hex. Build Forts (defender +1), Camps (+1 troop a turn) or Musters (+3 troops), or trade 3:1 with the bank.
+  - Quality of life: exact capture odds before you attack, Blitz, a move-in stepper, Undo for troop placement, a battle log, rival speed, and automatic save and resume.
+- **Orbit Cup rebuilt as a brain teaser.** 24 levels in three sectors: gravity wells, repulsors, bumpers, hazards, portals, collectable stars and switches you set before a fixed launch. The flight preview shrinks each sector; Dark Orbit is zero-gravity and blind, so you picture the path. Drag-to-aim slingshot or fine sliders, three-star ratings, saved progress. Every level is proven solvable.
+- **Mind Vault expanded to four drills:** Shifting Pairs (10 levels; from level 4 hidden tiles visibly swap after misses), Sequence Span forward and reverse, Spot the Change (replaced, moved, added, removed or recoloured symbols) and Vault Code (sequence recall with decoys). Each adapts and saves your bests.
+- **Relicbound broadened.**
+  - 160 cards: 57 new in the Tidal set, including a seventh aspect, **Tide** (Freeze, return-to-hand and extra cards).
+  - New keywords: **Stealth** and **Twinstrike**. New effects: **Freeze**, **Silence**, **Return** and card generation, spread across every aspect.
+  - **Act III, the Drowned Stars:** six harder realms after Act II, each guarding an exclusive legendary.
+  - **Twelve wandering rivals** with two-aspect decks, open after two realm clears. Your first win against each gives a pack.
+  - **Heroic** replays of any cleared realm or beaten rival: the rival plays one tier sharper with 6 more health, for double gold.
+  - Two new hero powers (Chill, Shroud), plus six new rival powers.
+  - Auto-complete now always builds a deck with a solid core of minions.
+- **Weekly rotation:** Block Fit, Echo Grid, Mind Vault, Orbit Cup and Dominion. Weeks you completed under the old rotation still count toward your streak.
+
+### Upgrading
+Back up first (Settings → Export). Deploy the whole repository. As with 4.1, the 4.0 page code that is running during the update may not show "Restart". If Settings still shows the old version after a minute online, fully close the app, wait a few seconds and reopen it. All Relicbound progress carries over (verified in the browser from the real 4.0 build: 3/6 realms → 3/18 realms, same cards, gold and wins).
+
+### Phone acceptance checklist additions (owner)
+- [ ] After upgrading: the home screen lists eight games; Lingo, Deep Delve and Classic Blocks are gone; Progress still shows your old sessions; Export still includes them.
+- [ ] Dominion: start a campaign, place troops (+1/+5/All, Undo), attack with Blitz and move in, build something, end the turn and watch the rivals; leave and Resume.
+- [ ] Orbit Cup: solve level 1 by dragging back from the ball; try a switch level (tap the dashed ring); confirm stars are saved after reopening.
+- [ ] Mind Vault: one round of each drill; Echo Grid: one Single and one Dual round; check the buttons are easy to hit while watching the grid.
+- [ ] Relicbound: open a pack and look for Tide cards; after two clears, fight a wandering rival; replay a cleared realm on Heroic.
+- [ ] Airplane mode: fully close, relaunch, open every game.
+
+### Verification performed for this candidate
+- `npm run check`: build, security audit (no network APIs, no injected HTML), **122/122 tests pass**. Retired-engine tests (Lingo, Deep Delve) were removed with their engines; every old check of a kept game has a successor that tests the same property on the new engine. New tests cover: Tidal mechanics, Act III, wanderers, Heroic and saves (11); Dominion (10); Orbit Cup (4); Mind Vault (4); Echo Grid (2); retired-history and streak preservation (2).
+- Headless Chromium (Playwright), 390×844 phone viewport, localhost:
+  - All eight games open and return to the hub, online and after an offline cold restart.
+  - Scripted play: a full Dominion turn with capture, CPU reply and resume; an Orbit Cup level solved through the real controls, plus a switch level; all four Mind Vault drills; a complete Echo Grid round; Relicbound Act III, wandering rival and Heroic duel screens.
+  - The existing scripts pass: Relicbound end to end, edge cases, the Restart update path, and the same-origin upgrade from the real 4.0 build, including a refused half-uploaded deploy and a later completed one.
+  - Zero console errors.
+  - These are browser checks, **not** installed-PWA or phone checks.
+- Balance is from seeded CPU-vs-CPU simulation, not human play. Act III win rates for a mid-collection deck range from 25% to 75%.
+
+### Known limitations
+- Visual design is unchanged in style. The new screens reuse the existing look; the full design overhaul is the next milestone.
+- Old Lingo and Deep Delve style rules remain unused in the stylesheet until that design pass.
+- Dominion's map is drawn with simple hexes and icons, and its CPU has no diplomacy or personalities.
+- Orbit Cup's later sectors are deliberately hard (blind shots).
+- Echo Grid uses no audio stream (no speech, to stay offline-safe).
 
 ## Candidate 4.1 — Relicbound expansion and offline update hardening (NOT YET APPROVED)
 Status: implementation candidate on branch `feature/p0-r1-relicbound`. Independent Astra review: **not run**. Installed-phone acceptance: **not run**. Do not deploy until both pass and the owner approves. Runtime version and file count are shown in Settings (61 offline files).

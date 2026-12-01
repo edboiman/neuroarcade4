@@ -1,3 +1,13 @@
+## 4.6 RC1 · Lantern Reef and Relic Conclave
+
+Based on 4.5. Lantern Reef replaces the farm. Relicbound has 208 cards and a separate offline auto-battler. Orbit Cup shows a short launch line from the first attempt. Holiday Horde updates movement response, stride timing and crypt art. Tycoon Row adds illustrated deeds and a new Midnight Atlas skyline.
+
+## 4.5 RC1 — November 30, 2026
+
+Built from 4.4 RC1. Alderbrook Farm replaces Gloop Ranch. The farm saves crop deadlines, market inventory, irrigation and daily trivia rewards. Retired game IDs remain reserved.
+
+Orbit Cup unlocks its optional trajectory guide after three misses per level. Retry controls retain the last settings. Relicbound adds twenty Wayfarers, pack-history sorting, mana labels and an in-duel ability reader. Holiday Horde adds faster manual fire, thumb-relative steering and a new Blood Moon sprite atlas. Tycoon Row adds Great Lakes, Mediterranean and Midnight Atlas boards and additional rival dialogue.
+
 ## 4.4.0-rc.1 · Illustrated arcade
 
 The starting point is the supplied 4.3 candidate. All nine registry IDs and their order match the baseline. This package contains the runnable static app, sources, artwork and review evidence. See project/REVIEW_LOG.md for verification and outstanding phone checks.
@@ -152,3 +162,6 @@ Candidate `99acace` → repair `5e48c93`, runtime `90c9d5c006`. No games added o
   - A scratch offline playthrough script (not in repo) played all nine games after a cold offline restart: 0 network requests, 0 errors.
   - The five repository Playwright scripts pass.
 - **Not done:** design overhaul, Astra review, phone acceptance.
+
+## 4.6 RC2 (release 5af5210c66)
+Living canvas aquarium for Lantern Reef; chip typography, Tycoon centre and Block Fit background fixes; waiting releases auto-apply at launch/resume on the home screen; SW release check memoized. 130/130 tests, upgrade/restart/smoke browser scripts pass. Phone acceptance and Astra review not run.

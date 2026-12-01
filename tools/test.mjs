@@ -425,14 +425,14 @@ test('Horde input: holding still aims at the finger, moving re-aims, lifting sto
   assert.equal(si.pointerDown(st, { id: 7, x: 300, y: 400, w: 400, manual: true }), 'aim');
   let a = si.aimVector(st, view);
   assert.ok(Math.abs(a.x - 1) < 1e-9 && Math.abs(a.y) < 1e-9, 'aims right at the finger without any drag');
-  si.pointerMove(st, { id: 7, x: 200, y: 100 });
+  si.pointerMove(st, { id: 7, x: 300, y: 100 });
   a = si.aimVector(st, view);
   assert.ok(Math.abs(a.y + 1) < 1e-9, 'aim follows the finger straight up');
   // the hero moves under a still finger: aim is recomputed from the new position
   a = si.aimVector(st, { ...view, heroX: 0, heroY: 0, w: 400, h: 800 });
   assert.ok(a.y < 0);
   // finger right on the hero keeps the last direction instead of jittering
-  si.pointerMove(st, { id: 7, x: 201, y: 401 });
+  si.pointerMove(st, { id: 7, x: 301, y: 401 });
   a = si.aimVector(st, view);
   assert.ok(Math.abs(a.y + 1) < 1e-9);
   assert.equal(si.pointerUp(st, 7), 'aim');
@@ -480,7 +480,7 @@ test('Horde: fire cadence is the same at any frame rate, and a fresh touch fires
   const at60 = shotsAt(60);
   const at30 = shotsAt(30);
   const at12 = shotsAt(12);
-  const expected = 10 / sv.fireInterval(sv.createRun(1));
+  const expected = 10 / sv.fireInterval(sv.createRun(1, { manual: true }));
   assert.ok(Math.abs(at60 - expected) <= 1.5, `60fps ${at60} vs ${expected}`);
   assert.ok(Math.abs(at30 - at60) <= 1 && Math.abs(at12 - at60) <= 1, `${at60}/${at30}/${at12}`);
   assert.deepEqual(si.substeps(0.1).length, 6);

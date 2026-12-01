@@ -15,14 +15,14 @@ const kept = ['relics', 'blockfit', 'survivor', 'estate', 'conquest', 'cup', 'me
 test('preservation contract: kept games stay registered; retired IDs are not reused', async () => {
   const ids = GAMES.map(g => g.id);
   assert.equal(new Set(ids).size, ids.length, 'duplicate registry IDs');
-  for (const id of [...kept, 'echo', 'ranch']) {
+  for (const id of [...kept, 'echo', 'reef']) {
     assert.ok(ids.includes(id), `missing game: ${id}`);
     assert.ok(GAME_IDS.includes(id), `missing storage ID: ${id}`);
     const game = GAMES.find(g => g.id === id);
     assert.equal(typeof (await game.load()).mount, 'function', `missing mount: ${id}`);
   }
   assert.deepEqual([...GAME_IDS].sort(), [...ids].sort());
-  assert.deepEqual(RETIRED_IDS, ['cafe', 'dungeon', 'classic']);
+  assert.deepEqual(RETIRED_IDS, ['cafe', 'dungeon', 'classic', 'ranch','farm']);
   for (const id of RETIRED_IDS) {
     assert.ok(!ids.includes(id), `retired game is still listed: ${id}`);
     assert.ok(KNOWN_IDS.includes(id) && !PLAYABLE.includes(id));
@@ -44,11 +44,11 @@ test('weekly streaks earned under the pre-4.2 rotation are not lost; new weeks u
 });
 test('retired games keep their sessions, learning progress and preferences', () => {
   const d = sanitize({
-    sessions: [{ g: 'cafe', t: 10, d: 300, s: 420, l: 3, a: 0.9, c: true }, { g: 'dungeon', t: 20, d: 200, s: 99, l: 5, c: true }, { g: 'classic', t: 30, d: 90, s: 5000, l: 7, c: true }],
+    sessions: [{ g: 'cafe', t: 10, d: 300, s: 420, l: 3, a: 0.9, c: true }, { g: 'dungeon', t: 20, d: 200, s: 99, l: 5, c: true }, { g: 'classic', t: 30, d: 90, s: 5000, l: 7, c: true }, {g:'ranch',t:40,d:100,s:3,l:1,c:true}],
     skills: { cafe_es: { rung: 3, box: { cafe: 2, agua: 3 } }, cafe_fr: { rung: 1, box: { pain: 1 } } },
     prefs: { cafe: { lang: 1, scene: 3, shifts_es: 12 }, dungeon: { best: 7 } },
   });
-  assert.deepEqual(d.sessions.map(s => s.g), ['cafe', 'dungeon', 'classic']);
+  assert.deepEqual(d.sessions.map(s => s.g), ['cafe', 'dungeon', 'classic', 'ranch']);
   assert.equal(d.sessions[0].s, 420);
   assert.deepEqual(d.skills.cafe_es, { rung: 3, box: { cafe: 2, agua: 3 } });
   assert.equal(d.skills.cafe_fr.box.pain, 1);

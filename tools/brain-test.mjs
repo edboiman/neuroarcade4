@@ -7,7 +7,7 @@ import * as O from '../js/games/orbit-core.js';
 import { LEVELS, SECTORS } from '../js/games/orbit-levels.js';
 import * as V from '../js/games/vault-core.js';
 import * as E from '../js/games/echo-core.js';
-import * as RC from '../js/games/ranch-core.js';
+import * as F from '../js/games/farm-core.js';
 import * as BF from '../js/games/blockfit-core.js';
 import { THEMES, isUnlocked, recordGame } from '../js/games/blockfit-themes.js';
 import { dayStreak } from '../js/weekly.js';
@@ -467,196 +467,47 @@ test('weekly rotation is no longer required: activity shows a day streak only', 
   assert.equal(dayStreak([mk(now), mk(now - day), mk(now - 3 * day)], now), 2);
 });
 
-// ---------- Gloop Ranch ----------
-const ranch = (seed = 1, mode = 'ranch') => RC.create({ mode }, mulberry32(seed));
-const run = (s, n, mx = 0, my = 0, vac = false) => { for (let i = 0; i < n; i++) { RC.control(s, mx, my, vac); RC.step(s); } };
-const walkTo = (s, x, y, vac = false) => { for (let i = 0; i < 2000; i++) { const dx = x - s.player.x, dy = y - s.player.y, d = Math.hypot(dx, dy); if (d < 6) return true; RC.control(s, dx / d, dy / d, vac); RC.step(s); } return false; };
 
-test('Gloop Ranch world: zones, gates both ways, unlock costs, wild stocks and a guided goal track', () => {
-  const s = ranch();
-  assert.equal(s.zone, 'ranch');
-  assert.ok(s.zones.meadow.gloops.length >= 10, 'the meadow is stocked');
-  const g = RC.ZONES.ranch.gates[0];
-  assert.ok(walkTo(s, g.x + 8, g.y + g.h / 2));
-  assert.ok(RC.travel(s, RC.gateAt(s)) && s.zone === 'meadow');
-  const back = RC.ZONES.meadow.gates[0];
-  assert.ok(walkTo(s, back.x + 8, back.y + back.h / 2) && RC.travel(s, RC.gateAt(s)) && s.zone === 'ranch');
-  assert.ok(!RC.travel(s, RC.ZONES.ranch.gates[1]), 'the Dunes are locked');
-  assert.ok(!RC.unlockZone(s, 'dunes'), 'not enough coins');
-  s.coins = 5000;
-  assert.ok(RC.unlockZone(s, 'dunes') && RC.travel(s, RC.ZONES.ranch.gates[1]) && s.zone === 'dunes');
-  assert.ok(s.zones.dunes.gloops.some((x) => x.k === 'ember'));
-  assert.ok(RC.GOALS.length >= 12 && RC.GOALS.every((x) => x.reward > 0 && x.text));
-  assert.ok(!RC.unlockZone(ranch(1, 'rush'), 'grotto'), 'Rush keeps the Grotto closed');
-});
-
-test('Gloop Ranch vac and shoot: catches gloops and food into stacking slots, respects capacity, shoots them back out', () => {
-  const s = ranch(2);
-  RC.travel(s, RC.ZONES.ranch.gates[0]);
-  const Z = s.zones.meadow;
-  Z.gloops = []; Z.items = [];
-  for (let k = 0; k < 12; k++) Z.gloops.push({ id: 900 + k, k: 'pip', k2: null, murk: false, x: s.player.x + 30, y: s.player.y, vx: 0, vy: 0, hunger: 0, hop: 9, pen: -1, digest: 0, meal: null });
-  RC.control(s, 1, 0, false); RC.step(s);
-  run(s, 60, 0.001, 0, true);
-  assert.equal(s.tank[0].t, 'gloop');
-  assert.equal(s.tank[0].n, RC.capacity(s), 'a slot holds up to capacity');
-  assert.ok(s.tank[1] && s.tank[1].n === 2, 'the rest spill into the next slot');
-  assert.equal(s.stats.caughtPip, 12);
-  s.sel = 1;
-  assert.ok(RC.shoot(s));
-  assert.ok(!RC.shoot(s), 'a short cooldown between shots');
-  run(s, 6);
-  assert.ok(RC.shoot(s));
-  assert.equal(s.tank[1], null, 'empty slot clears');
-  assert.equal(Z.gloops.length, 2);
-  // hybrids and Murk cannot be vacuumed
-  Z.gloops.push({ id: 990, k: 'pip', k2: 'moss', murk: false, x: s.player.x + 25, y: s.player.y, vx: 0, vy: 0, hunger: 0, hop: 9, pen: -1, digest: 0, meal: null });
-  s.tank = s.tank.map(() => null);
-  run(s, 30, 0.001, 0, true);
-  assert.ok(Z.gloops.some((g) => g.id === 990));
-});
-
-test('Gloop Ranch feeding: diets, favourite foods, hybrids from foreign gems, Murk from a third gem, water dissolves Murk, Casual has no Murk', () => {
-  const s = ranch(3);
-  const Z = s.zones.ranch;
-  Z.gloops = []; Z.items = [];
-  const put = (k, x, y, extra = {}) => { const g = { id: s.nextId++, k, k2: null, murk: false, x, y, vx: 0, vy: 0, hunger: 1.5, hop: 9, pen: -1, digest: 0, meal: null, ...extra }; Z.gloops.push(g); return g; };
-  const food = (sub, x, y) => Z.items.push({ id: s.nextId++, t: 'food', sub, x, y, vx: 0, vy: 0, age: 0 });
-  const moss = put('moss', 100, 300);
-  food('sunberry', 110, 300);
-  run(s, 30);
-  assert.ok(Z.items.some((i) => i.sub === 'sunberry'), 'Moss gloops do not eat fruit');
-  food('rootcap', 100, 310);
-  run(s, 120);
-  const gems = Z.items.filter((i) => i.t === 'gem' && i.sub === 'moss');
-  assert.equal(gems.length, 2, 'favourite food gives a bonus gem');
-  assert.equal(s.stats.fed, 1);
-  // hybrid
-  moss.hunger = 1.5;
-  Z.items = [{ id: s.nextId++, t: 'gem', sub: 'pip', x: moss.x + 10, y: moss.y, vx: 0, vy: 0, age: 0 }];
-  run(s, 60);
-  assert.equal(moss.k2, 'pip');
-  assert.equal(s.stats.hybrids, 1);
-  moss.hunger = 1.5;
-  Z.items = [{ id: s.nextId++, t: 'food', sub: 'sunberry', x: moss.x + 10, y: moss.y, vx: 0, vy: 0, age: 0 }];
-  run(s, 120);
-  assert.deepEqual(Z.items.filter((i) => i.t === 'gem').map((i) => i.sub).sort(), ['moss', 'pip', 'pip'], 'a hybrid eats both diets and makes two gems (+1 for the Pip favourite)');
-  // Murk
-  moss.hunger = 1.5;
-  Z.items = [{ id: s.nextId++, t: 'gem', sub: 'ember', x: moss.x + 10, y: moss.y, vx: 0, vy: 0, age: 0 }];
-  run(s, 60);
-  assert.ok(moss.murk);
-  const victim = put('pip', moss.x + 30, moss.y, { hunger: 0 });
-  run(s, 90);
-  assert.ok(!Z.gloops.includes(victim), 'Murk swallows other gloops');
-  const murks = Z.gloops.filter((g) => g.murk);
-  Z.items.push({ id: s.nextId++, t: 'water', sub: 'water', x: murks[0].x, y: murks[0].y, vx: 0, vy: 0, age: 0 });
-  run(s, 2);
-  assert.equal(Z.gloops.filter((g) => g.murk).length, murks.length - 1, 'water dissolves a Murk');
-  // Casual: hybrids never eat gems
-  const c = ranch(3, 'casual');
-  const C = c.zones.ranch;
-  C.gloops = [{ id: 1, k: 'moss', k2: 'pip', murk: false, x: 100, y: 300, vx: 0, vy: 0, hunger: 1.5, hop: 9, pen: -1, digest: 0, meal: null }];
-  C.items = [{ id: 2, t: 'gem', sub: 'ember', x: 108, y: 300, vx: 0, vy: 0, age: 0 }];
-  run(c, 120);
-  assert.ok(!C.gloops[0].murk && C.items.length === 1);
-});
-
-test('Gloop Ranch buildings: pens hold gloops (jumpers need high walls), collectors stash gems, gardens plant and grow, coops raise hens', () => {
-  const s = ranch(4);
-  s.coins = 10000;
-  assert.ok(!RC.build(s, 0, 'castle'));
-  assert.ok(RC.build(s, 0, 'pen') && RC.build(s, 1, 'garden') && RC.build(s, 2, 'coop'));
-  assert.ok(!RC.build(s, 0, 'garden'), 'plot already built');
-  const r = RC.ZONES.ranch.plots[0], Z = s.zones.ranch;
-  Z.gloops = [{ id: 1, k: 'ember', k2: null, murk: false, x: r.x + r.w / 2, y: r.y + r.h / 2, vx: 0, vy: 0, hunger: 0, hop: 0, pen: -1, digest: 0, meal: null }];
-  run(s, 2);
-  assert.equal(Z.gloops[0].pen, 0, 'a gloop that lands inside a pen belongs to it');
-  let escaped = false;
-  for (let k = 0; k < 4000 && !escaped; k++) { RC.step(s); if (Z.gloops[0].pen < 0) escaped = true; }
-  assert.ok(escaped, 'Ember gloops hop low walls eventually');
-  assert.ok(RC.upgradePlot(s, 0, 'walls') && RC.upgradePlot(s, 0, 'collector'));
-  Object.assign(Z.gloops[0], { x: r.x + r.w / 2, y: r.y + r.h / 2, pen: 0 });
-  for (let k = 0; k < 6000; k++) { RC.step(s); assert.ok(RC.inRect(Z.gloops[0], r), 'high walls hold'); if (k % 600 === 0) Z.gloops[0].hunger = 0.2; }
-  Object.assign(Z.gloops[0], { hunger: 1.5 });
-  Z.items.push({ id: 77, t: 'food', sub: 'hen', x: Z.gloops[0].x + 8, y: Z.gloops[0].y, vx: 0, vy: 0, age: 0 });
-  run(s, 120);
-  assert.ok((s.plots[0].stash.ember || 0) >= 1, 'the collector keeps the gems');
-  s.tank = s.tank.map(() => null);
-  assert.ok(RC.collect(s, 0) >= 1 && s.tank.some((x) => x?.t === 'gem'));
-  // garden: shoot a crop in
-  const g = RC.ZONES.ranch.plots[1];
-  Z.items.push({ id: 78, t: 'food', sub: 'leafkale', x: g.x + 40, y: g.y + 40, vx: 0, vy: 0, age: 0 });
-  run(s, 2);
-  assert.equal(s.plots[1].crop, 'leafkale');
-  run(s, 30 * 35);
-  assert.ok(Z.items.some((i) => i.sub === 'leafkale' && RC.inRect(i, g)));
-  assert.ok(Z.items.some((i) => i.sub === 'hen' && RC.inRect(i, RC.ZONES.ranch.plots[2])), 'the coop raised a hen');
-  const before = s.coins;
-  assert.ok(RC.demolish(s, 2) && s.coins === before + 150 && !s.plots[2].type);
-});
-
-test('Gloop Ranch market: daily drift within ±40%, saturation lowers a price and recovers overnight, Exchange pad and Sell button', () => {
-  const s = ranch(5);
-  for (const k of RC.KINDS) { const p = s.market.price[k], b = RC.GLOOPS[k].gem; assert.ok(p >= Math.floor(b * 0.6) && p <= Math.ceil(b * 1.45), k); }
-  const p0 = RC.priceOf(s, 'moss');
-  let total = 0;
-  for (let k = 0; k < 60; k++) total += RC.sellGem(s, 'moss');
-  assert.ok(RC.priceOf(s, 'moss') <= Math.ceil(p0 / 2) + 1, 'flooding the market halves the price');
-  assert.ok(total < p0 * 60);
-  run(s, Math.ceil(RC.DAY_LEN / RC.DT) + 2);
-  assert.ok(s.day === 2 && s.market.sat.moss <= 0.5, 'saturation halves each day');
-  const X = RC.ZONES.ranch.exchange;
-  s.zones.ranch.items.push({ id: 5, t: 'gem', sub: 'pip', x: X.x, y: X.y, vx: 0, vy: 0, age: 0 });
-  const c = s.coins;
-  run(s, 1);
-  assert.ok(s.coins > c, 'a gem on the pad sells');
-  s.tank[0] = { t: 'gem', sub: 'glint', n: 3 };
-  assert.equal(RC.sellAll(s), 0, 'must stand at the Exchange');
-  walkTo(s, X.x, X.y + 40);
-  assert.ok(RC.sellAll(s) > 0 && !s.tank[0]);
-  const rush = ranch(5, 'rush');
-  for (let k = 0; k < 50; k++) RC.sellGem(rush, 'pip');
-  assert.equal(RC.priceOf(rush, 'pip'), RC.GLOOPS.pip.gem, 'Rush prices are fixed');
-});
-
-test('Gloop Ranch shop, Rush ending, bounded world over long play, and saves that resume exactly or are rejected safely', () => {
-  const s = ranch(6);
-  s.coins = 9999;
-  assert.ok(!RC.buy(s, 'slots6'), 'needs the 5-slot tank first');
-  assert.ok(RC.buy(s, 'slots5') && RC.slots(s) === 5 && s.tank.length === 5);
-  assert.ok(RC.buy(s, 'cap20') && RC.capacity(s) === 20);
-  assert.ok(!RC.buy(s, 'cap20'));
-  // long play stays bounded
-  RC.travel(s, RC.ZONES.ranch.gates[0]);
-  for (let k = 0; k < 30 * 60 * 12; k++) { RC.control(s, Math.sin(k / 200), Math.cos(k / 300), k % 400 < 100); RC.step(s); }
-  for (const Z of Object.values(s.zones)) assert.ok(Z.gloops.length <= RC.MAX_GLOOPS && Z.items.length <= RC.MAX_ITEMS);
-  const snap = RC.snapshot(s);
-  assert.ok(JSON.stringify(snap).length < 150000);
-  const a = RC.restore(snap), b = RC.restore(snap);
-  for (let k = 0; k < 900; k++) { RC.control(a, 1, 0, true); RC.step(a); RC.control(b, 1, 0, true); RC.step(b); }
-  assert.deepEqual(RC.snapshot(a), RC.snapshot(b), 'a resumed ranch is deterministic');
-  for (const bad of [null, {}, { ...snap, v: 9 }, { ...snap, zone: 'moon' }, { ...snap, tank: [{ t: 'gem', sub: 'dragon', n: 1 }] }, { ...snap, zones: { ...snap.zones, ranch: { gloops: 'x', items: [] } } }]) assert.equal(RC.restore(bad), null);
-  const r = RC.restore({ ...snap, coins: -50, plots: [{ type: 'castle' }], unlocked: { grotto: 'yes' } });
-  assert.ok(r && r.coins === 0 && r.plots[0].type === null && !r.unlocked.grotto, 'hostile values are clamped');
-  const rush = ranch(7, 'rush');
-  run(rush, Math.ceil((RC.DAY_LEN * RC.RUSH_DAYS) / RC.DT) + 5);
-  assert.ok(rush.over && rush.day === RC.RUSH_DAYS);
-});
-
-test('Gloop Ranch days start bright; evening darkens and lifts before the next morning', () => {
-  const s = ranch(8);
-  assert.equal(RC.night(s), 0);
-  s.t = RC.DAY_LEN * 0.85;
-  assert.ok(Math.abs(RC.night(s) - 1) < 1e-9);
-  s.t = RC.DAY_LEN * 1.0;
-  assert.equal(RC.night(s), 0);
-});
-
-test('Ranch import accepts only registered item and zone names', () => {
-  const save = RC.snapshot(RC.create({mode: 'ranch'}, () => .5));
-  for (const key of ['constructor', 'toString', '__proto__']) {
-    assert.equal(RC.restore({...save, zone: key}), null);
-    assert.equal(RC.restore({...save, tank: [{t:'food', sub:key, n:1}]}), null);
+test('Farm crops grow across reloads, watering applies once and milestones unlock beds', () => {
+  const s=F.restore(null);
+  for(let i=0;i<4;i++) {
+    F.tend(s,i,0,1000); F.tend(s,i,0,1000);
+    assert.equal(F.restore(s).plots[i].ready,7000);
+    assert.equal(F.tend(s,i,0,2000),'Already watered.');
+    F.tend(s,i,0,7000);
   }
+  assert.equal(F.beds(s),6);
+  assert.ok(F.deliver(s)); assert.equal(s.stamps,1);
+});
+test('Farm trivia pays once per local day across reloads and unlocks irrigation',()=>{
+  const s=F.restore(null), q=F.daily(new Date(2026,10,30));
+  F.answer(s,q,q.correct);const resumed=F.restore(s);
+  assert.equal(F.answer(resumed,q,q.correct),'');
+  assert.ok(F.upgrade(resumed));assert.equal(resumed.irrigation,1);
+  const tomorrow=F.daily(new Date(2026,11,1));
+  F.answer(resumed,tomorrow,tomorrow.options.find(a=>a!==tomorrow.correct));
+  assert.equal(resumed.stamps,1);
+});
+test('Reef habitats unlock through maturation and mortality requires a warning after returning',async()=>{
+  const R=await import('../js/games/reef-core.js'),s=R.fresh(1000000);
+  for(const id of [0,1,2,4,5,6]){
+    const time=1000000+(id+1)*300000;R.mature(s,time);assert.ok(R.adopt(s,id,time));R.mature(s,time+200000);
+  }
+  assert.ok(R.unlocked(s,8));s.mortality=true;
+  const t=s.care+20*86400000,n=s.fish.length;
+  R.checkCare(s,t);assert.equal(s.fish.length,n);
+  R.checkCare(s,t+2*86400000);assert.equal(s.fish.length,n-1);
+  assert.ok(R.validReef(s));
+});
+test('Conclave tournaments terminate and formation combat preserves recruits between rounds',async()=>{
+  const C=await import('../js/games/conclave.js'), V=await import('../js/games/conclave-save.js');
+  for(let i=0;i<25;i++){const s=C.newTournament();while(s.hp[0]&&s.hp.slice(1).some(Boolean)){
+    if(s.teams[0].length<5)s.teams[0].push(s.shop[0]);const before=s.teams[0].slice();C.battle(s);assert.deepEqual(s.teams[0],before);assert.ok(V.validTournament(s));assert.ok(s.round<150);
+  }}
+});
+test('Reef tank sprite boxes cover all twelve species inside the fish sheet without overlapping',async()=>{
+  const T=await import('../js/games/reef-tank.js'),R=await import('../js/games/reef-core.js');
+  assert.equal(T.SPRITE_BOXES.length,R.species.length);
+  for(const [x,y,w,h] of T.SPRITE_BOXES){assert.ok(x>=0&&y>=0&&w>40&&h>40&&x+w<=T.SHEET.w&&y+h<=T.SHEET.h);}
+  T.SPRITE_BOXES.forEach((a,i)=>T.SPRITE_BOXES.forEach((b,j)=>{if(i<j)assert.ok(a[0]+a[2]<=b[0]||b[0]+b[2]<=a[0]||a[1]+a[3]<=b[1]||b[1]+b[3]<=a[1],'boxes '+i+' and '+j+' overlap');}));
 });

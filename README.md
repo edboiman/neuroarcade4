@@ -1,19 +1,24 @@
+## 4.4.0-rc.1 · Illustrated arcade
+
+The starting point is the supplied 4.3 candidate. All nine registry IDs and their order match the baseline. This package contains the runnable static app, sources, artwork and review evidence. See project/REVIEW_LOG.md for verification and outstanding phone checks.
+
 # Neuro Arcade
 
-Ten games in one installable, offline-first app. No accounts, no ads, no servers, no tracking.
+Nine games in one installable, offline-first app. No accounts, no ads, no servers, no tracking.
 
 | Game | What it exercises |
 | --- | --- |
-| Relicbound | Main game: a collectible card campaign with Hearthstone-style duels. 103 cards in six aspects, earnable relic packs, twelve increasingly tactical CPU rivals across two acts, hero powers, crafting, a permanent collection and duels that resume after the app closes |
-| Dominion | Risk-inspired conquest of 24 territories against two CPU factions |
-| Classic Blocks | Endless falling-block arcade, no timer or twists |
-| Orbit Cup | Eight projectile puzzles with adjustable angle and power |
-| Mind Vault | Memory matching with 6, 8 or 12 pairs |
-| Block Fit | Planning, mental flexibility (rules twist every so often), spatial reasoning |
-| Lingo | Learn Spanish, French or German from zero in six scenarios (café, clothes shop, home, train station, flight cabin, hotel): a short picture lesson and quiz, then a timed shift where people ask you for things. Spaced repetition shared across scenarios |
+| Relicbound | Main game: a collectible card campaign with Hearthstone-style duels. 208 cards in seven aspects (Stealth, Twinstrike, Freeze, Silence and more), earnable relic packs, eighteen campaign rivals across three acts plus twelve wandering rivals, Heroic replays, hero powers, crafting, a permanent collection and duels that resume after the app closes |
+| Lantern Reef | Twelve species across freshwater, saltwater and jellyfish exhibits, with offline growth and optional neglect |
+| Dominion | Grand strategy on a 36-hex world of six continents against two or three CPU empires: Risk-style dice, war cards and fortifying, with Catan-style resource harvests, a Bandit, Forts, Camps and Musters. Odds preview, Blitz, undo and save/resume |
+| Mind Vault | Memory gym: Shifting Pairs (10 levels), Sequence Span forward and reverse, Spot the Change and Vault Code, all adaptive |
+| Echo Grid | Adaptive n-back working-memory training in Single, Dual and Triple modes. A marker glides between squares; nothing flashes |
+| Orbit Cup | 24 physics brain teasers: gravity wells, repulsors, bumpers, portals, switches and stars. Later sectors hide the flight path, so you picture it |
+| Block Fit | Classic falling blocks with ghost, hold and next: endless Marathon or a three-minute Timed run, with ten colour themes unlocked by milestones |
 | Holiday Horde | A survivor-style action game with an eight-minute Blood Moon mode and six four-minute holiday themes. Auto-aim or hold-to-aim touch controls, upgrade paths, and a milestone reward every five levels (companion, chain lightning, blasts, barrier and more). Divided attention, quick decisions |
 | Tycoon Row | An original property-trading game on a full 40-square board against three chatty rivals. Planning, probability sense, risk |
-| Deep Delve | A turn-based dungeon where you study each floor, then cross it in the dark. Spatial memory, navigation, planning ahead |
+
+Retired in 4.2 at the owner's request: Lingo, Deep Delve and Classic Blocks. Their play history, language progress and settings stay in your saved data and backups.
 
 ## Put it on your phone
 
@@ -23,13 +28,9 @@ Ten games in one installable, offline-first app. No accounts, no ads, no servers
 4. Open that address in Chrome on your Android phone, open the menu and choose **Install app** (or **Add to Home screen**).
 5. Open the app once while online so it can store itself. Test it: switch on airplane mode and open it from the home screen.
 
-## The weekly rotation
+## Play your way
 
-The week runs Monday to Sunday. Play each of the five original rotation games at least once per week. The five new games are optional so your old weekly streaks are unchanged. A session counts when you finish it or play at least a minute. If a game goes 7 days or more without being played, the home screen shows a reminder and a badge on that game. Nothing is ever locked. The hub shows progress, there is a gate when a new week starts, and finishing all five builds a streak.
-
-An installed app cannot open itself, so set a weekly reminder on your phone.
-
-Change the numbers in `js/weekly.js` (`OVERDUE_DAYS`, `MIN_SESSION_SEC`), then run `node tools/build.mjs`.
+There is no weekly schedule. Play any game whenever you like; the home screen shows sessions this week and a streak of days played, and Progress shows each game's scores week over week. (The weekly rotation and its reminders were removed in 4.3; your old history is kept.)
 
 ## Progress and check-in
 
