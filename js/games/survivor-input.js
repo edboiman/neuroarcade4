@@ -8,7 +8,7 @@
 // the canvas center, so a canvas point maps to the world as hero + (point - center) / scale.
 
 export const STICK_RADIUS = 44;
-const DEAD = 6; // px of wobble ignored by the movement stick
+const DEAD = 3; // px of wobble ignored by the movement stick
 const AIM_DEAD = 10; // px: a finger right on the hero keeps the last direction
 
 export function createInput() {
@@ -23,7 +23,7 @@ export function screenToWorld(px, py, view) {
 export function pointerDown(st, { id, x, y, w, manual }) {
   const which = manual && x > w / 2 ? 'aim' : 'move';
   if (st[which]) return null; // that thumb is already down; extra fingers cannot hijack it
-  st[which] = which === 'move' ? { id, ox: x, oy: y, x: 0, y: 0 } : { id, px: x, py: y };
+  st[which] = which === 'move' ? { id, ox: x, oy: y, x: 0, y: 0 } : { id, px: x, py: y, ox: x, oy: y, steering: false };
   return which;
 }
 
@@ -31,6 +31,7 @@ export function pointerMove(st, { id, x, y }) {
   if (st.aim && st.aim.id === id) {
     st.aim.px = x;
     st.aim.py = y;
+    if (Math.hypot(x - st.aim.ox, y - st.aim.oy) >= 12) st.aim.steering = true;
     return 'aim';
   }
   const m = st.move;
@@ -47,8 +48,8 @@ export function pointerMove(st, { id, x, y }) {
     dy = y - m.oy;
   }
   const len = Math.hypot(dx, dy);
-  m.x = len < DEAD ? 0 : dx / STICK_RADIUS;
-  m.y = len < DEAD ? 0 : dy / STICK_RADIUS;
+  m.x = len < DEAD ? 0 : dx / Math.max(22,len);
+  m.y = len < DEAD ? 0 : dy / Math.max(22,len);
   return 'move';
 }
 
@@ -79,6 +80,12 @@ export function moveVector(st) {
 // Recomputed every step, so it follows both the finger and the hero as they move.
 export function aimVector(st, view) {
   if (!st.aim) return null;
+  if (st.aim.steering) {
+    const dx = st.aim.px - st.aim.ox, dy = st.aim.py - st.aim.oy;
+    const len = Math.hypot(dx, dy);
+    if (len > 3) st.lastAim = { x: dx / len, y: dy / len };
+    return { ...st.lastAim };
+  }
   const p = screenToWorld(st.aim.px, st.aim.py, view);
   const dx = p.x - view.heroX;
   const dy = p.y - view.heroY;

@@ -360,3 +360,11 @@
 
 /* café keeps its warm table look */
 .cf[data-scene='cafe'] .cf-card:not(.empty) { background: linear-gradient(180deg, #2c2233, #1f1826); }
+/* 4.6 design pass: text chips use readable UI type; only emoji pickers keep the large glyph size. */
+.theme-chip { font-size: 1rem; font-weight: 700; line-height: 1.15; padding: 9px 6px; min-width: 0; text-align: center; overflow-wrap: anywhere; justify-content: center; }
+.theme-chip > span { display: block; max-width: 100%; }
+.theme-chip small { font-size: .68rem; line-height: 1.2; }
+.theme-chips.emoji .theme-chip { font-size: 1.4rem; font-weight: 400; }
+.theme-chip:disabled { opacity: .55; cursor: default; }
+.es-atlas .theme-chip { font-size: .86rem; overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.dom-steps .theme-chip { font-size: 1.15rem; }

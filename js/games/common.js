@@ -14,7 +14,7 @@ export function gameTop({ title, onMenu, right }) {
 export function hud(label, initial = '0') {
   const value = h('b', null, initial);
   const el = h('span', { class: 'hud' }, value, h('i', null, label));
-  return { el, set: (v) => (value.textContent = String(v)) };
+  return { el, set: (v) => { const text=String(v); if(value.textContent!==text)value.textContent=text; } };
 }
 
 // buttons: [{label, kind, onclick}]. Returns {el, close}.

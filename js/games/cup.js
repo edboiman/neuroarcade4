@@ -12,6 +12,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function mount(root, ctx) {
   let stars = O.unpack([store.pref('cup', 'p0', 0), store.pref('cup', 'p1', 0)], LEVELS.length);
   let sessionSolved = 0, sessionStars = 0;
+  let misses = 0, guideOn = false, lastMiss = '';
   let L = null, angle = 45, power = 300, choice = [], attempts = 0, ball = null, trail = [], world = null, raf = 0, last = 0, acc = 0, dead = false, drag = null, result = null;
   const el = h('div', { class: 'arc-screen orb' });
   root.append(el);
@@ -26,7 +27,7 @@ export function mount(root, ctx) {
     fill(el, h('header', { class: 'arc-header' }, btn('‹ Back', ctx.exit), h('strong', null, 'Orbit Cup'), h('span', { class: 'arc-gold' }, `★ ${total()}/${LEVELS.length * 3}`)),
       h('div', { class: 'arc-scroll' },
         h('div', { class: 'relic-hero orb-hero' }, h('div', { class: 'relic-kicker' }, 'PHYSICS BRAIN TEASERS'), h('h1', null, 'Orbit Cup'),
-          h('p', null, 'Bend a ball through gravity wells, repulsors, bumpers and portals. Each sector shows less of the flight, so you have to picture it yourself.')),
+          h('p', null, 'Bend a ball through gravity wells, repulsors, bumpers and portals. Predict the flight yourself. After three misses on a level, you can turn on its trajectory guide.')),
         SECTORS.map((sec, k) => {
           const open = sectorOpen(k);
           const done = LEVELS.filter((l) => l.sector === k && stars[l.id] > 0).length;
@@ -40,15 +41,17 @@ export function mount(root, ctx) {
   }
 
   // ---------- level ----------
-  const cv = h('canvas', { class: 'orb-canvas', width: 360, height: 480, 'aria-label': 'Orbit Cup level. Drag back from the ball to aim.' });
+  const cv = h('canvas', { class: 'orb-canvas', width: 360, height: 480, 'aria-label': 'Orbit Cup level. Drag back anywhere on the canvas to aim.' });
   const c = cv.getContext('2d');
   const sky = localImage('covers/cup', () => { if (L && !dead) draw(); });
   const status = h('p', { class: 'arc-message', role: 'status' });
   const aLab = h('b'), pLab = h('b');
   const aIn = h('input', { type: 'range', step: 1, 'aria-label': 'Angle', oninput: (e) => { angle = Number(e.target.value); draw(); } });
   const pIn = h('input', { type: 'range', step: 5, 'aria-label': 'Power', oninput: (e) => { power = Number(e.target.value); draw(); } });
+  const guide = btn('Trajectory guide', () => { if (misses >= 3) { guideOn = !guideOn; draw(); } });
   const fire = btn('Launch', shoot, 'btn primary');
-  const nudge = (da, dp) => () => { const [a0, a1] = O.angleRange(L), [p0, p1] = O.powerRange(L); angle = clamp(angle + da, a0, a1); power = clamp(power + dp, p0, p1); draw(); };
+  const switches = h('div',{class:'arc-actions'});
+  const nudge = (da, dp) => () => { if (ball) return; const [a0, a1] = O.angleRange(L), [p0, p1] = O.powerRange(L); angle = clamp(angle + da, a0, a1); power = clamp(power + dp, p0, p1); draw(); };
 
   function start(id) {
     L = LEVELS[id];
@@ -56,18 +59,22 @@ export function mount(root, ctx) {
     angle = L.lock ? L.lock.angle : Math.round((a0 + a1) / 2);
     power = L.lock ? L.lock.power : Math.round((p0 + p1) / 2 / 5) * 5;
     choice = (L.slots || []).map(() => 0);
-    attempts = 0; ball = null; trail = []; result = null;
+    lastMiss = ''; misses = 0; guideOn = false; drag = null; attempts = 0; ball = null; trail = []; result = null;
     Object.assign(aIn, { min: a0, max: a1 }); Object.assign(pIn, { min: p0, max: p1 });
     const locked = !!L.lock;
+    fill(switches,...(L.slots || []).map((sl,k)=>btn('',()=>{
+      if(ball)return;
+      choice[k]=(choice[k]+1)%sl.opts.length;draw();
+    })));
     fill(el, h('header', { class: 'arc-header' }, btn('‹ Levels', home), h('strong', null, `${L.id + 1}. ${L.name}`), h('span', { class: 'arc-gold' }, '★'.repeat(stars[L.id]) || 'New')),
       h('div', { class: 'arc-scroll orb-body' },
         h('p', { class: 'fine orb-tip' }, L.tip),
         h('div', { class: 'orb-stage' }, cv),
-        status,
+        status, switches,
         locked ? h('p', { class: 'fine' }, `Fixed launcher: ${L.lock.angle}° at power ${L.lock.power}. Tap the dashed switch rings to change them.`) : h('div', { class: 'orb-ctl' },
           h('label', { class: 'arc-slider' }, 'Angle', aLab, aIn), h('div', { class: 'orb-fine' }, btn('−1°', nudge(-1, 0), 'btn small'), btn('+1°', nudge(1, 0), 'btn small')),
           h('label', { class: 'arc-slider' }, 'Power', pLab, pIn), h('div', { class: 'orb-fine' }, btn('−5', nudge(0, -5), 'btn small'), btn('+5', nudge(0, 5), 'btn small'))),
-        h('div', { class: 'arc-actions' }, fire, btn('Reset', () => { cancelAnimationFrame(raf); ball = null; trail = []; draw(); }))));
+        h('div', { class: 'arc-actions' }, fire, guide, btn('Reset', () => { cancelAnimationFrame(raf); ball = null; trail = []; draw(); }))));
     draw();
   }
 
@@ -84,8 +91,8 @@ export function mount(root, ctx) {
   });
   cv.addEventListener('pointermove', (e) => {
     if (!drag || !L || ball) return;
-    const p = toWorld(e), f = L.from || { x: 40, y: 430 };
-    const dx = f.x - p.x, dy = f.y - p.y;
+    const p = toWorld(e);
+    const dx = drag.x - p.x, dy = drag.y - p.y;
     if (Math.hypot(dx, dy) < 12) return;
     const [a0, a1] = O.angleRange(L), [p0, p1] = O.powerRange(L);
     angle = Math.round(clamp((Math.atan2(-dy, dx) * 180) / Math.PI, a0, a1));
@@ -121,6 +128,9 @@ export function mount(root, ctx) {
     raf = requestAnimationFrame(frame);
   }
   function landed() {
+    if (!ball.hit) {
+      lastMiss = ball.why === 'void' ? 'Hit a hazard. ' : ball.why === 'stall' ? 'Ball stalled. ' : 'Missed. '; misses++; ball = null; trail = []; draw(); return;
+    }
     if (ball.hit) {
       const earned = O.rating(L, ball.got.length, attempts);
       const first = !stars[L.id];
@@ -215,10 +225,11 @@ export function mount(root, ctx) {
     if (!ball) {
       const a = (angle * Math.PI) / 180, len = 20 + (power / O.powerRange(L)[1]) * 36;
       c.strokeStyle = '#ffd28a'; c.lineWidth = 3; c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x + len * Math.cos(a), f.y - len * Math.sin(a)); c.stroke();
-      if (L.preview) {
-        const path = O.fly(L, angle, power, choice, 5).pts.slice(0, L.preview);
+      if(guideOn){
+        const extent = 8;
+        const path = O.fly(L, angle, power, choice, 5).pts.slice(0, extent);
         c.fillStyle = '#d6f0ffaa';
-        path.forEach(([x, y], k) => { c.globalAlpha = 1 - k / (L.preview + 4); c.beginPath(); c.arc(x, y, 2, 0, 7); c.fill(); });
+        path.forEach(([x, y], k) => { if(Math.hypot(x-f.x,y-f.y)>92)return; c.globalAlpha = 1 - k / (extent + 4); c.beginPath(); c.arc(x, y, 2, 0, 7); c.fill(); });
         c.globalAlpha = 1;
       }
     }
@@ -228,7 +239,14 @@ export function mount(root, ctx) {
     aLab.textContent = angle + '°'; pLab.textContent = String(power);
     aIn.value = String(angle); pIn.value = String(power);
     const slotText = (L.slots || []).map((sl, k) => O.SLOT_NAMES[sl.opts[choice[k]]]).join(' · ');
-    status.textContent = ball && !ball.done ? 'In flight…' : ball?.done && !ball.hit ? `Missed${ball.why === 'void' ? ': hit a hazard' : ball.why === 'stall' ? ': the ball stalled' : ''}. Attempts ${attempts}.${slotText ? ' Switches: ' + slotText : ''}` : `Attempts ${attempts} · par ${L.par}${slotText ? ' · ' + slotText : ''}${L.preview ? '' : ' · blind shot'}`;
+    Array.from(switches.children).forEach((button,k)=>{
+      button.textContent = 'Switch '+(k+1)+' · '+O.SLOT_NAMES[L.slots[k].opts[choice[k]]];
+      button.disabled=!!ball;
+    });
+    status.textContent = ball ? 'In flight…' : lastMiss + 'Attempts '+attempts+' · par '+L.par+(slotText?' · '+slotText:'');
+    guide.disabled = misses < 3 || !!ball;
+    guide.textContent = misses < 3 ? `Guide after 3 misses (${misses}/3)` : guideOn ? "Hide trajectory" : "Show trajectory";
+    guide.setAttribute("aria-pressed", String(guideOn));
     fire.disabled = !!ball && !ball.done;
     aIn.disabled = pIn.disabled = !!ball && !ball.done;
     fire.textContent = ball?.done && !ball.hit ? 'Launch again' : 'Launch';

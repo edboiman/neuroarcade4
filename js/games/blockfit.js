@@ -170,10 +170,15 @@ export function mount(root, ctx) {
     c2.fillStyle = well;
     c2.fillRect(bx0, boardTop, cell * core.COLS, cell * core.ROWS);
     if (glassworks.complete && glassworks.naturalWidth) {
-      c2.globalAlpha = .12;
+      // Faint atmosphere only: the art contains block-like shapes that must never read as settled pieces.
+      c2.globalAlpha = .05;
       c2.drawImage(glassworks, bx0, boardTop, cell * core.COLS, cell * core.ROWS);
       c2.globalAlpha = 1;
     }
+    const vig = c2.createLinearGradient(0, boardTop, 0, boardTop + cell * core.ROWS);
+    vig.addColorStop(0, 'rgba(0,0,0,.28)'); vig.addColorStop(.25, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(255,255,255,.025)');
+    c2.fillStyle = vig;
+    c2.fillRect(bx0, boardTop, cell * core.COLS, cell * core.ROWS);
     c2.fillStyle = 'rgba(255,255,255,0.09)';
     for (let x = 1; x < core.COLS; x++) c2.fillRect(bx0 + x * cell, boardTop, 1, cell * core.ROWS);
     for (let y = 1; y < core.ROWS; y++) c2.fillRect(bx0, boardTop + y * cell, cell * core.COLS, 1);

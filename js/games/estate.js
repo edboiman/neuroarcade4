@@ -43,6 +43,10 @@ export function mount(root, ctx) {
     const r = Math.round(store.pref('estate', 'rounds', core.MAX_ROUNDS));
     return core.ROUND_CHOICES.includes(r) ? r : core.MAX_ROUNDS;
   })();
+  const finishes = store.pref('estate', 'boardsDone', 0);
+  let edition = store.pref('estate','edition',0);
+  if (!core.BOARDS[edition] || core.BOARDS[edition].unlock > finishes) edition=0;
+  let tiles = core.ATLASES[edition];
   let s = null;
   let dead = false;
   let paused = false;
@@ -78,7 +82,7 @@ export function mount(root, ctx) {
   // ----- board tiles -----
   const tileEls = [];
   const tokenEls = [];
-  for (const t of core.TILES) {
+  for (const t of tiles) {
     const [c, r] = cellOf(t.i);
     const side = sideOf(t.i);
     const band = t.type === 'prop' ? h('i', { class: 't-band', style: { background: core.GROUPS[t.group].color } }) : null;
@@ -111,7 +115,7 @@ export function mount(root, ctx) {
   }
 
   function refreshTiles() {
-    for (const t of core.TILES) {
+    for (const t of tiles) {
       const tile = tileEls[t.i];
       const o = s.owner[t.i];
       if (o >= 0) {
@@ -193,14 +197,14 @@ export function mount(root, ctx) {
           'div',
           { class: 'deed-row' },
           h('i', { class: 'deed-dot', style: { background: g.color } }),
-          h('div', null, h('b', null, `${g.name} ${own.length}/${core.GROUP_TILES[g.id].length}${full ? ' · full set' : ''}`), h('small', null, own.map((i) => core.TILES[i].short + (s.level[i] ? (s.level[i] >= 4 ? ' 🏨' : ' ×' + s.level[i]) : '')).join(', '))),
+          h('div', null, h('b', null, `${g.name} ${own.length}/${core.GROUP_TILES[g.id].length}${full ? ' · full set' : ''}`), h('small', null, own.map((i) => tiles[i].short + (s.level[i] ? (s.level[i] >= 4 ? ' 🏨' : ' ×' + s.level[i]) : '')).join(', '))),
         ),
       );
     }
     const lines = core.STATION_TILES.filter((i) => s.owner[i] === pi);
     const util = core.UTILITY_TILES.filter((i) => s.owner[i] === pi);
-    if (lines.length) rows.push(h('div', { class: 'deed-row' }, h('i', { class: 'deed-dot', style: { background: '#9aa4b8' } }), h('div', null, h('b', null, `Lines ${lines.length}/${core.STATION_TILES.length}`), h('small', null, lines.map((i) => core.TILES[i].short).join(', ')))));
-    if (util.length) rows.push(h('div', { class: 'deed-row' }, h('i', { class: 'deed-dot', style: { background: '#e8d9a0' } }), h('div', null, h('b', null, `Utilities ${util.length}/${core.UTILITY_TILES.length}`), h('small', null, util.map((i) => core.TILES[i].short).join(', ')))));
+    if (lines.length) rows.push(h('div', { class: 'deed-row' }, h('i', { class: 'deed-dot', style: { background: '#9aa4b8' } }), h('div', null, h('b', null, `Lines ${lines.length}/${core.STATION_TILES.length}`), h('small', null, lines.map((i) => tiles[i].short).join(', ')))));
+    if (util.length) rows.push(h('div', { class: 'deed-row' }, h('i', { class: 'deed-dot', style: { background: '#e8d9a0' } }), h('div', null, h('b', null, `Utilities ${util.length}/${core.UTILITY_TILES.length}`), h('small', null, util.map((i) => tiles[i].short).join(', ')))));
     overlay(el, {
       title: `${p.face} ${p.name}`,
       body: h('div', { class: 'es-deeds' }, h('p', null, p.bankrupt ? 'Out of the game.' : `${money(p.cash)} cash · net worth ${money(core.netWorth(s, pi))}`), rows.length ? rows : h('p', null, 'No deeds yet.')),
@@ -296,14 +300,14 @@ export function mount(root, ctx) {
           await wait(380);
           break;
         case 'offer':
-          say(`${s.players[e.p].name} landed on ${core.TILES[e.tile].name}`);
+          say(`${s.players[e.p].name} landed on ${tiles[e.tile].name}`);
           await wait(200);
           break;
         case 'buy':
         case 'sold':
           refreshTiles();
           refreshChips();
-          say(`${s.players[e.p].name} ${e.type === 'buy' ? 'bought' : 'won'} ${core.TILES[e.tile].name} for ${money(e.price)}`);
+          say(`${s.players[e.p].name} ${e.type === 'buy' ? 'bought' : 'won'} ${tiles[e.tile].name} for ${money(e.price)}`);
           ctx.audio.good();
           if (e.p === 0) haptic(14);
           await wait(560);
@@ -342,12 +346,12 @@ export function mount(root, ctx) {
         case 'build':
           refreshTiles();
           refreshChips();
-          say(`${s.players[e.p].name} builds on ${core.TILES[e.tile].name}`);
+          say(`${s.players[e.p].name} builds on ${tiles[e.tile].name}`);
           ctx.audio.good();
           await wait(520);
           break;
         case 'auction':
-          say(`Auction: ${core.TILES[e.tile].name}`);
+          say(`Auction: ${tiles[e.tile].name}`);
           await wait(360);
           break;
         case 'bid':
@@ -429,14 +433,14 @@ export function mount(root, ctx) {
     const canBuild = core.buildable(s, 0).length > 0 && s.turn === 0 && (s.phase === 'roll' || s.phase === 'post');
     if (s.phase === 'auction' && core.auctionActor(s) === 0) {
       const a = s.auction;
-      const t = core.TILES[a.tile];
+      const t = tiles[a.tile];
       say(`Auction: ${t.name}. ${a.bid ? `${s.players[a.leader].name} leads at ${money(a.bid)}` : 'No bids yet'}`);
       const lo = core.minBid(s);
       const opts = [lo, lo + 40, lo + 90];
       for (const v of opts) row.push(btn('Bid ' + money(v), 'on', () => act(() => core.auctionBid(s, 0, v)), null, v > p.cash));
       row.push(btn('Out', '', () => act(() => core.auctionOut(s, 0))));
     } else if (s.phase === 'buy') {
-      const t = core.TILES[p.pos];
+      const t = tiles[p.pos];
       say(`${t.name}: ${money(t.price)}. Buy it?`);
       row.push(btn('Buy', 'on', () => act(() => core.buy(s)), money(t.price)));
       row.push(btn('Auction', '', () => act(() => core.declineBuy(s)), 'others bid'));
@@ -475,7 +479,7 @@ export function mount(root, ctx) {
         { class: 'es-build' },
         h('p', null, `You have ${money(s.players[0].cash)}. Buildings raise the rent on that deed. Build evenly across a set.`),
         list.map((o) => {
-          const t = core.TILES[o.i];
+          const t = tiles[o.i];
           return h(
             'button',
             {
@@ -498,7 +502,7 @@ export function mount(root, ctx) {
   }
 
   function showTile(i) {
-    const t = core.TILES[i];
+    const t = tiles[i];
     const o = s.owner[i];
     const lines = [];
     if (t.type === 'prop') {
@@ -513,12 +517,19 @@ export function mount(root, ctx) {
     else if (t.type === 'jail') lines.push(h('p', null, 'Just visiting is safe. If sent here, pay, roll doubles, or wait three turns.'));
     else if (t.type === 'goto') lines.push(h('p', null, 'Go straight to Time-out.'));
     if (t.price) lines.push(h('p', { class: 'owner-line' }, o >= 0 ? `Owner: ${s.players[o].name}${s.level[i] ? `, ${s.level[i] >= 4 ? 'hotel' : s.level[i] + ' building' + (s.level[i] > 1 ? 's' : '')}` : ''}` : 'Not owned yet'));
-    overlay(el, { title: t.name, body: h('div', null, lines), buttons: [{ label: 'Close', kind: 'primary' }] });
+    overlay(el, { title: t.name, body: h('div', {class:'ty-deed'},h('div',{class:'ty-photo',style:{'background-image':"url('./art/covers/"+['lakes','coast','atlas-night'][edition]+".webp')"}},h('b',null,core.BOARDS[edition].name)),lines), buttons: [{ label: 'Close', kind: 'primary' }] });
   }
 
   // ----- start / end -----
   function setup() {
-    s = core.createGame({ seed: (Date.now() ^ 0x85ebca6b) & 0x7fffffff, difficulty: diff, rounds });
+    tiles = core.ATLASES[edition];
+    board.dataset.edition = String(edition);
+    logo.lastChild.textContent = core.BOARDS[edition].name;
+    for (const t of tiles) {
+      tileEls[t.i].querySelector('.t-name').textContent=t.short;
+      tileEls[t.i].setAttribute('aria-label',t.name);
+    }
+    s = core.createGame({ edition, seed: (Date.now() ^ 0x85ebca6b) & 0x7fffffff, difficulty: diff, rounds });
     messages.length = 0;
     paintFeed(null);
     for (const p of s.players) placeToken(p, 0);
@@ -533,6 +544,7 @@ export function mount(root, ctx) {
   async function finish() {
     if (state === 'over') return;
     state = 'over';
+    store.setPref('estate','boardsDone',finishes+1);
     actions.replaceChildren();
     await wait(900);
     if (dead) return;
@@ -579,6 +591,8 @@ export function mount(root, ctx) {
         body,
         h('p', null, `Race around the 40-square board for ${rounds} rounds. Buy deeds, collect rent, build on full sets, and finish richest.`),
         h('ul', null, h('li', null, 'Land on an unowned deed to buy it, or send it to auction.'), h('li', null, 'Own every deed in a color to double its rent and build on it.'), h('li', null, 'Squares glow in their owner\u2019s color. Tap any square or player to see deeds and rents.')),
+        h('strong',null,'Board atlas'),
+        h('div',{class:'theme-chips three es-atlas'},core.BOARDS.map((b,i)=>h('button',{class:'theme-chip'+(edition===i?' on':''),type:'button',disabled:finishes<b.unlock,'aria-pressed':String(edition===i),onclick:()=>{edition=i;store.setPref('estate','edition',i);paint();}},b.name, finishes<b.unlock?h('small',null,'Finish '+b.unlock+' games'):null))),
         h('div', { class: 'es-roster' }, ['penny', 'rex', 'vera'].map((k) => h('div', { class: 'es-rival', style: { '--pc': PERSONAS[k].color } }, h('span', null, PERSONAS[k].face), h('div', null, h('b', null, PERSONAS[k].name), h('small', null, PERSONAS[k].bio))))),
         h('div', { class: 'theme-chips', role: 'radiogroup', 'aria-label': 'Rival skill' }, names.map((n, i) => h('button', { class: 'theme-chip' + (diff === i + 1 ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': diff === i + 1 ? 'true' : 'false', onclick: () => ((diff = i + 1), store.setPref('estate', 'diff', diff), paint()) }, h('small', null, n)))),
         h('p', { class: 'theme-desc' }, notes[diff - 1]),

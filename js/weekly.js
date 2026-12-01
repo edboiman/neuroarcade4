@@ -2,10 +2,10 @@
 // The weekly rotation is the brain-training core of the library.
 export const ROTATION_IDS = ['blockfit', 'echo', 'memory', 'cup', 'conquest'];
 // Every playable game.
-export const GAME_IDS = [...ROTATION_IDS, 'relics', 'survivor', 'estate', 'ranch'];
+export const GAME_IDS = [...ROTATION_IDS, 'relics', 'survivor', 'estate', 'reef'];
 // Games the owner retired in 4.2 (Lingo, Deep Delve, Classic Blocks). They are no longer playable, but
 // their sessions, learning progress, preferences and saves are kept in storage and in backups.
-export const RETIRED_IDS = ['cafe', 'dungeon', 'classic'];
+export const RETIRED_IDS = ['cafe', 'dungeon', 'classic', 'ranch', 'farm'];
 // Every ID whose history storage keeps.
 export const KNOWN_IDS = [...GAME_IDS, ...RETIRED_IDS];
 // A game counts as overdue (and gets a gentle warning) after this many days without a counted session.

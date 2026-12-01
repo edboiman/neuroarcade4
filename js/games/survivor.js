@@ -74,7 +74,7 @@ export function mount(root, ctx) {
       const g = cv.getContext('2d');
       const pal = paletteFor(theme.id).prop;
       if (theme.id === 'gothic' && masonry.complete && masonry.naturalWidth) {
-        g.globalAlpha = .62;
+        g.globalAlpha = .46;
         g.drawImage(masonry, 0, 0, px, px);
         g.globalAlpha = 1;
       }
@@ -146,8 +146,8 @@ export function mount(root, ctx) {
     let sx = 0;
     let sy = 0;
     if (hurtTimer > 0 && !store.settings().reduce && store.settings().shake !== false) {
-      sx = (Math.random() - 0.5) * 4;
-      sy = (Math.random() - 0.5) * 4;
+      sx = Math.sin(hurtTimer*80)*hurtTimer*8;
+      sy = Math.cos(hurtTimer*60)*hurtTimer*5;
     }
     c2.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bg = c2.createLinearGradient(0, 0, 0, cssH);
@@ -197,7 +197,7 @@ export function mount(root, ctx) {
     // enemies
     for (const e of run.enemies) {
       const d = core.ENEMY[e.kind];
-      const size = d.size * 1.22 * (e.elite ? 1.3 : 1) * (e.hit > 0 ? 1.12 : 1);
+      const size = d.size * 1.46 * (e.elite ? 1.3 : 1) * (e.hit > 0 ? 1.12 : 1);
       const bob = Math.sin(now * 7 + e.id) * 1.6;
       if (e.elite) {
         c2.strokeStyle = '#ffd34d';
@@ -275,12 +275,12 @@ export function mount(root, ctx) {
     // walk cycle: a little bounce and a lean into the direction of travel
     const mv = inputVec();
     const moving = Math.hypot(mv.x, mv.y) > 0.1 && state === 'play';
-    walkT += moving ? 1 / 30 : 0;
-    const bounce = moving ? Math.abs(Math.sin(walkT * 11)) * 3 : Math.sin(now * 2) * 0.8;
+    // Distance travelled drives the walk cycle across display refresh rates.
+    const bounce = moving ? Math.abs(Math.sin(walkT * 10)) * 1.4 : Math.sin(now * 2) * 0.8;
     c2.save();
     c2.translate(hero.x, hero.y - 3 - bounce);
     c2.rotate(moving ? Math.max(-0.12, Math.min(0.12, mv.x * 0.12)) : 0);
-    paint('hero', 44, 0, 0, hero.face < 0, blink ? 0.4 : 1);
+    paint('hero', 49, 0, 0, hero.face < 0, blink ? 0.4 : 1);
     c2.restore();
     // effects
     for (const f of fx) {
@@ -351,18 +351,18 @@ export function mount(root, ctx) {
       c2.lineTo(hx + dir.x * 170, hy + dir.y * 170);
       c2.stroke();
       c2.setLineDash([]);
-      // reticle under the finger
+      const rx = hx + dir.x * 112, ry = hy + dir.y * 112;
       c2.globalAlpha = 0.85;
       c2.beginPath();
-      c2.arc(sticks.aim.px, sticks.aim.py, 16, 0, 7);
-      c2.moveTo(sticks.aim.px - 24, sticks.aim.py);
-      c2.lineTo(sticks.aim.px - 8, sticks.aim.py);
-      c2.moveTo(sticks.aim.px + 8, sticks.aim.py);
-      c2.lineTo(sticks.aim.px + 24, sticks.aim.py);
-      c2.moveTo(sticks.aim.px, sticks.aim.py - 24);
-      c2.lineTo(sticks.aim.px, sticks.aim.py - 8);
-      c2.moveTo(sticks.aim.px, sticks.aim.py + 8);
-      c2.lineTo(sticks.aim.px, sticks.aim.py + 24);
+      c2.arc(rx, ry, 16, 0, 7);
+      c2.moveTo(rx - 24, ry);
+      c2.lineTo(rx - 8, ry);
+      c2.moveTo(rx + 8, ry);
+      c2.lineTo(rx + 24, ry);
+      c2.moveTo(rx, ry - 24);
+      c2.lineTo(rx, ry - 8);
+      c2.moveTo(rx, ry + 8);
+      c2.lineTo(rx, ry + 24);
       c2.stroke();
       c2.globalAlpha = 1;
     }
@@ -479,10 +479,12 @@ export function mount(root, ctx) {
   function frame(dt, now) {
     if (state !== 'play') return;
     // fixed small steps: game speed and fire cadence stay the same at 60, 30 or 15 fps
+    const startX=run.hero.x, startY=run.hero.y;
     for (const h of input.substeps(dt)) {
       core.step(run, h, inputVec(), input.aimVector(sticks, camView()) || keyAim());
       if (run.over || run.pending > 0) break;
     }
+    walkT+=Math.hypot(run.hero.x-startX,run.hero.y-startY)/135;
     handleEvents(now);
     for (let i = fx.length - 1; i >= 0; i--) {
       fx[i].t += dt;
@@ -694,7 +696,7 @@ export function mount(root, ctx) {
 
   // ----- ready screen with the theme picker -----
   function showReady() {
-    const chips = h('div', { class: 'theme-chips', role: 'radiogroup', 'aria-label': 'Holiday theme' });
+    const chips = h('div', { class: 'theme-chips emoji', role: 'radiogroup', 'aria-label': 'Holiday theme' });
     function paint() {
       fill(
         chips,
@@ -712,12 +714,12 @@ export function mount(root, ctx) {
       paint();
     }
     const desc = h('p', { class: 'theme-desc' });
-    const ctl = h('div', { class: 'theme-chips two', role: 'radiogroup', 'aria-label': 'Aiming' });
+    const ctl = h('div', { class: 'theme-chips two emoji', role: 'radiogroup', 'aria-label': 'Aiming' });
     const ctlDesc = h('p', { class: 'theme-desc' });
     function paintCtl() {
       const opts = [
         ['Auto-aim', '🎯', 'Drag anywhere to move. Your hero shoots the nearest enemy on its own.'],
-        ['Manual aim', '🕹️', 'Left thumb moves. Touch and hold the right side: you fire at your finger for as long as you hold. Shots hit 35% harder.'],
+        ['Manual aim', '✥', 'Left thumb moves. Touch the right side to fire immediately, then slide that thumb in any direction to steer. Hold for rapid fire.'],
       ];
       fill(
         ctl,

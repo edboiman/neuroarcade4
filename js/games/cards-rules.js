@@ -15,9 +15,9 @@
 //    still hit it. Twinstrike: a second attack per turn. Freeze: the minion skips its owner's next attack window
 //    and thaws at the end of that owner's turn. Silence removes keywords, Spellpower and every trigger. Return
 //    (bounce) removes the minion without a Farewell and puts its card back in the owner's hand (tokens vanish).
-import { ORIGIN, ASTRAL, TIDAL, TOKENS, BOSSES, POWERS, KEYWORDS } from './cards-data.js';
+import { ORIGIN, ASTRAL, TIDAL, WAYFARERS, CONCLAVE, TOKENS, BOSSES, POWERS, KEYWORDS } from './cards-data.js';
 
-export const ALL = [...ORIGIN, ...ASTRAL, ...TIDAL]; // every collectible card
+export const ALL = [...ORIGIN, ...ASTRAL, ...TIDAL, ...WAYFARERS,...CONCLAVE]; // every collectible card
 export const CATALOG = Object.assign(Object.create(null), Object.fromEntries([...ALL, ...TOKENS].map((c) => [c.id, c])));
 export const HAND_MAX = 10;
 export const BOARD_MAX = 7;

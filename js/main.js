@@ -240,7 +240,7 @@ async function registerSW() {
     const announce = () => {
       if (updateWaiting || !navigator.serviceWorker.controller) return;
       updateWaiting = true;
-      toast('An update is ready. Restart from Settings when you like.', 4000);
+      toast('An update is ready. It applies next time you open the app, or restart from Settings now.', 4000);
     };
     const track = (nw) => {
       if (!nw) return;
@@ -255,10 +255,27 @@ async function registerSW() {
       reg.addEventListener('updatefound', () => track(reg.installing));
     };
     watch(swReg);
+    // A downloaded release used to wait for Settings → Restart, and an installed phone app that is only ever
+    // backgrounded never closes all its windows, so it could stay on an old release indefinitely. Apply a
+    // fully verified waiting release automatically at moments that cannot interrupt play: launch, and coming
+    // back to the home screen after the app was in the background.
+    autoApply();
+    let hiddenSince = 0;
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.hidden) { hiddenSince = Date.now(); return; }
+      const away = hiddenSince && Date.now() - hiddenSince > 15000;
+      hiddenSince = 0;
+      if (away) swReg.update().catch(() => {}).finally(autoApply);
+    });
     swReg.update().catch(() => {});
   } catch (err) {
     console.warn('Offline support unavailable', err);
   }
+}
+
+function autoApply() {
+  if (reloading || screen !== 'hub' || document.hidden || document.querySelector?.('.modal')) return;
+  if (swReg && swReg.waiting && navigator.serviceWorker.controller) applyUpdate();
 }
 
 // Asks the offline worker to refill any missing files and report how many are stored.
@@ -300,7 +317,7 @@ async function weeklyIntro() {
     await modal({
       title: 'Welcome to Neuro Arcade',
       body: h('div', { class: 'intro' },
-        h('p', null, 'Nine games, including a collectible card campaign, a slime ranch, a grand-strategy war and brain trainers. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
+        h('p', null, 'Nine games, including a collectible card campaign, a living aquarium, a grand-strategy war and brain trainers. Everything runs on this phone and works offline. Nothing is ever sent anywhere.'),
         h('p', null, 'Play whatever you like, as often as you like. Progress shows your scores week over week.'),
         h('p', { class: 'fine' }, 'Games are engaging mental exercise, not a medical treatment. Research on transfer to everyday thinking is mixed, so use the Check-in to see what changes for you.'),
       ),

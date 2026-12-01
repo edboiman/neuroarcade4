@@ -99,8 +99,8 @@ export function createRun(seed = 1, { manual = false, duration = RUN_SECONDS } =
 }
 
 // ----- derived stats -----
-export const heroSpeed = (r) => 108 * (1 + 0.09 * r.up.speed);
-export const fireInterval = (r) => 0.62 * Math.pow(0.86, r.up.rate) * Math.pow(0.8, r.ms ? r.ms.frenzy : 0);
+export const heroSpeed = (r) => 135 * (1 + 0.09 * r.up.speed);
+export const fireInterval = (r) => (r.manual ? 0.38 : 0.62) * Math.pow(0.86, r.up.rate) * Math.pow(0.8, r.ms ? r.ms.frenzy : 0);
 export const shotCount = (r) => 1 + r.up.multi;
 export const shotDamage = (r) => 1.5 + 0.6 * r.up.power;
 export const shotPierce = (r) => r.up.pierce;
@@ -340,7 +340,7 @@ export function step(run, dt, input, aim) {
       // carry the remainder so the cadence is exact at any frame rate
       run.cd = Math.max(run.cd + fireInterval(run), 0.01);
       const dmg = shotDamage(run) * (run.manual ? MANUAL_BONUS : 1);
-      const spd = run.manual ? 330 : 280;
+      const spd = run.manual ? 435 : 280;
       // shots leave from a muzzle point ahead of the hero, so an enemy pressed against you cannot swallow them unseen
       const mk = (a) => ({ x: h.x + Math.cos(a) * MUZZLE, y: h.y + Math.sin(a) * MUZZLE, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1.05, age: 0, pierce: shotPierce(run), hit: new Set(), dmg, homing: run.up.homing, bounce: run.up.bounce });
       const n = shotCount(run);

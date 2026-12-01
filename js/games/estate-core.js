@@ -74,6 +74,130 @@ export const TILES = [
   prop('Skyline Plaza', 'Skyline', 7, 400),
 ];
 TILES.forEach((t, i) => (t.i = i));
+export const BOARDS = [
+  {
+    "name": "Great Lakes",
+    "unlock": 0,
+    "prop": [
+      "Duluth",
+      "Superior",
+      "Marquette",
+      "Escanaba",
+      "Green Bay",
+      "Appleton",
+      "Kenosha",
+      "Racine",
+      "Muskegon",
+      "Holland",
+      "Grand Rapids",
+      "Traverse City",
+      "Ann Arbor",
+      "Toledo",
+      "Erie",
+      "Buffalo",
+      "Cleveland",
+      "Milwaukee",
+      "Toronto",
+      "Detroit",
+      "Chicago",
+      "Hamilton"
+    ],
+    "station": [
+      "Duluth Rail",
+      "Detroit River Ferry",
+      "Chicago Union",
+      "Toronto Rail"
+    ],
+    "utility": [
+      "Niagara Power",
+      "Erie Water"
+    ]
+  },
+  {
+    "name": "Mediterranean",
+    "unlock": 1,
+    "prop": [
+      "Cádiz",
+      "Málaga",
+      "Valencia",
+      "Cartagena",
+      "Alicante",
+      "Palma",
+      "Tarragona",
+      "Barcelona",
+      "Marseille",
+      "Toulon",
+      "Nice",
+      "Genoa",
+      "Livorno",
+      "Naples",
+      "Palermo",
+      "Catania",
+      "Valletta",
+      "Split",
+      "Dubrovnik",
+      "Athens",
+      "Izmir",
+      "Alexandria"
+    ],
+    "station": [
+      "Valencia Rail",
+      "Genoa Ferry",
+      "Piraeus Port",
+      "Naples Rail"
+    ],
+    "utility": [
+      "Malta Water",
+      "Athens Power"
+    ]
+  },
+  {
+    "name": "Midnight Atlas",
+    "unlock": 3,
+    "prop": [
+      "Nantes",
+      "Brest",
+      "Porto",
+      "Lisbon",
+      "Tangier",
+      "Dakar",
+      "Cape Town",
+      "Durban",
+      "Muscat",
+      "Mumbai",
+      "Kochi",
+      "Colombo",
+      "Penang",
+      "Singapore",
+      "Jakarta",
+      "Manila",
+      "Shanghai",
+      "Yokohama",
+      "Sydney",
+      "Honolulu",
+      "Vancouver",
+      "London"
+    ],
+    "station": [
+      "Lisbon Express",
+      "Colombo Port",
+      "Yokohama Rail",
+      "London Terminal"
+    ],
+    "utility": [
+      "Porto Water",
+      "Sydney Power"
+    ]
+  }
+];
+export const ATLASES = BOARDS.map(board => {
+  const cursor = {prop:0, station:0, utility:0};
+  return TILES.map(tile => {
+    if (!board[tile.type]) return tile;
+    const name = board[tile.type][cursor[tile.type]++];
+    return {...tile, name, short:name};
+  });
+});
 export const GROUP_TILES = GROUPS.map((g) => TILES.filter((t) => t.group === g.id).map((t) => t.i));
 export const STATION_TILES = TILES.filter((t) => t.type === 'station').map((t) => t.i);
 export const UTILITY_TILES = TILES.filter((t) => t.type === 'utility').map((t) => t.i);
@@ -95,7 +219,7 @@ const CARDS = [
 ];
 
 // ----- setup -----
-export function createGame({ seed = 1, difficulty = 2, humanName = 'You', allAI = false, rounds = MAX_ROUNDS } = {}) {
+export function createGame({ seed = 1, difficulty = 2, humanName = 'You', allAI = false, edition = 0, rounds = MAX_ROUNDS } = {}) {
   const rnd = mulberry32(seed);
   const players = [
     { id: 0, key: 'human', name: humanName, face: '🙂', color: '#4db4ff', style: 'human', ai: allAI },
@@ -104,6 +228,7 @@ export function createGame({ seed = 1, difficulty = 2, humanName = 'You', allAI 
   if (allAI) players[0].style = 'collector';
   for (const p of players) Object.assign(p, { cash: START_CASH, pos: 0, jail: 0, cards: 0, bankrupt: false });
   const s = {
+    tiles: ATLASES[edition] || ATLASES[0],
     seed,
     rnd,
     diff: Math.max(1, Math.min(3, difficulty)),
@@ -155,7 +280,7 @@ export const stationsOwned = (s, pi) => STATION_TILES.filter((i) => s.owner[i] =
 export const utilitiesOwned = (s, pi) => UTILITY_TILES.filter((i) => s.owner[i] === pi).length;
 
 export function rentFor(s, i) {
-  const t = TILES[i];
+  const t = s.tiles[i];
   const o = s.owner[i];
   if (o < 0) return 0;
   if (t.type === 'station') return 25 * Math.pow(2, stationsOwned(s, o) - 1);
@@ -171,8 +296,8 @@ export function netWorth(s, pi) {
   if (p.bankrupt) return 0;
   let w = p.cash;
   for (const i of ownedBy(s, pi)) {
-    w += TILES[i].price;
-    if (TILES[i].group != null) w += s.level[i] * GROUPS[TILES[i].group].house;
+    w += s.tiles[i].price;
+    if (s.tiles[i].group != null) w += s.level[i] * GROUPS[s.tiles[i].group].house;
   }
   return w;
 }
@@ -216,20 +341,20 @@ function raise(s, pi, need) {
     if (built.length) {
       const i = built[0];
       s.level[i]--;
-      const refund = Math.floor(GROUPS[TILES[i].group].house / 2);
+      const refund = Math.floor(GROUPS[s.tiles[i].group].house / 2);
       p.cash += refund;
       emit(s, { type: 'sell', p: pi, tile: i, what: 'building', amount: refund });
-      note(s, `${p.name} sold a building on ${TILES[i].name} for ${$(refund)}.`);
+      note(s, `${p.name} sold a building on ${s.tiles[i].name} for ${$(refund)}.`);
       continue;
     }
     if (!owned.length) break;
-    owned.sort((a, b) => TILES[a].price - TILES[b].price);
+    owned.sort((a, b) => s.tiles[a].price - s.tiles[b].price);
     const i = owned[0];
-    const amt = Math.floor(TILES[i].price / 2);
+    const amt = Math.floor(s.tiles[i].price / 2);
     s.owner[i] = -1;
     p.cash += amt;
     emit(s, { type: 'sell', p: pi, tile: i, what: 'deed', amount: amt });
-    note(s, `${p.name} sold ${TILES[i].name} back to the bank for ${$(amt)}.`);
+    note(s, `${p.name} sold ${s.tiles[i].name} back to the bank for ${$(amt)}.`);
   }
 }
 
@@ -309,7 +434,7 @@ function moveAndLand(s, steps) {
 
 function land(s, pi, rentMult) {
   const p = s.players[pi];
-  const t = TILES[p.pos];
+  const t = s.tiles[p.pos];
   if (t.type === 'prop' || t.type === 'station' || t.type === 'utility') {
     const o = s.owner[p.pos];
     if (o === -1) {
@@ -499,7 +624,7 @@ export function useJailCard(s) {
 export function buy(s) {
   if (s.phase !== 'buy') return false;
   const p = cur(s);
-  const t = TILES[p.pos];
+  const t = s.tiles[p.pos];
   if (p.cash < t.price) return false;
   p.cash -= t.price;
   s.owner[p.pos] = p.id;
@@ -512,7 +637,7 @@ export function buy(s) {
 }
 
 function afterAcquire(s, pi, tile) {
-  const t = TILES[tile];
+  const t = s.tiles[tile];
   if (pi === 0) {
     const completed = t.group != null && ownsGroup(s, t.group, 0);
     const ai = someAI(s);
@@ -539,7 +664,7 @@ function startAuction(s, tile) {
   s.auction = { tile, bid: 0, leader: -1, order, idx: 0, out: [], max: {} };
   s.phase = 'auction';
   emit(s, { type: 'auction', tile });
-  note(s, `${TILES[tile].name} goes to auction.`);
+  note(s, `${s.tiles[tile].name} goes to auction.`);
 }
 export const auctionActor = (s) => (s.auction ? s.auction.order[s.auction.idx] : -1);
 export const minBid = (s) => (s.auction ? s.auction.bid + 10 : 10);
@@ -549,7 +674,7 @@ function auctionAdvance(s) {
   const left = a.order.filter((id) => !a.out.includes(id));
   if (left.length === 0) {
     emit(s, { type: 'unsold', tile: a.tile });
-    note(s, `Nobody bids. ${TILES[a.tile].name} stays with the bank.`);
+    note(s, `Nobody bids. ${s.tiles[a.tile].name} stays with the bank.`);
     s.auction = null;
     s.phase = 'post';
     return;
@@ -559,8 +684,8 @@ function auctionAdvance(s) {
     w.cash -= a.bid;
     s.owner[a.tile] = w.id;
     emit(s, { type: 'sold', p: w.id, tile: a.tile, price: a.bid });
-    note(s, `${w.name} wins ${TILES[a.tile].name} at auction for ${$(a.bid)}.`);
-    chat(s, w.id, 'auction_win', { tile: TILES[a.tile].name }, 0.6);
+    note(s, `${w.name} wins ${s.tiles[a.tile].name} at auction for ${$(a.bid)}.`);
+    chat(s, w.id, 'auction_win', { tile: s.tiles[a.tile].name }, 0.6);
     afterAcquire(s, w.id, a.tile);
     s.auction = null;
     s.phase = 'post';
@@ -609,7 +734,7 @@ export function buildable(s, pi) {
     for (const i of tiles) {
       if (s.level[i] >= 4 || s.level[i] > lo) continue;
       if (p.cash < g.house) continue;
-      out.push({ i, cost: g.house, level: s.level[i], gain: TILES[i].rent[s.level[i] + 1] - (s.level[i] === 0 ? TILES[i].rent[0] * 2 : TILES[i].rent[s.level[i]]) });
+      out.push({ i, cost: g.house, level: s.level[i], gain: s.tiles[i].rent[s.level[i] + 1] - (s.level[i] === 0 ? s.tiles[i].rent[0] * 2 : s.tiles[i].rent[s.level[i]]) });
     }
   }
   return out;
@@ -623,7 +748,7 @@ export function build(s, pi, i) {
   s.stats.built += pi === 0 ? 1 : 0;
   s.built++;
   emit(s, { type: 'build', p: pi, tile: i, level: s.level[i] });
-  note(s, `${s.players[pi].name} builds on ${TILES[i].name} (${s.level[i] === 4 ? 'hotel' : 'level ' + s.level[i]}).`);
+  note(s, `${s.players[pi].name} builds on ${s.tiles[i].name} (${s.level[i] === 4 ? 'hotel' : 'level ' + s.level[i]}).`);
   if (pi !== 0) chat(s, pi, 'build', {}, s.level[i] === 4 ? 0.7 : 0.35);
   return true;
 }
@@ -681,7 +806,7 @@ export function resign(s) {
 const RESERVE = { cautious: 320, bold: 90, collector: 200, human: 200 };
 
 function valueFor(s, pi, i) {
-  const t = TILES[i];
+  const t = s.tiles[i];
   const p = s.players[pi];
   let v = t.price;
   if (t.type === 'station') v = t.price * (1 + 0.2 * stationsOwned(s, pi));
@@ -714,7 +839,7 @@ function reserveFor(s, pi) {
 
 function wantsToBuy(s, pi) {
   const p = s.players[pi];
-  const t = TILES[p.pos];
+  const t = s.tiles[p.pos];
   if (p.cash < t.price) return false;
   const v = valueFor(s, pi, p.pos);
   let reserve = reserveFor(s, pi);

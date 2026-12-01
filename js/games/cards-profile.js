@@ -63,6 +63,7 @@ export function profile(raw) {
   const p = {
     v: PROFILE_VERSION,
     rev: int(r.rev, 0, 1e9),
+    recent: [...new Set(Array.isArray(r.recent) ? r.recent.filter(id => owned[id] > 0) : [])].slice(0, ALL.length),
     owned,
     deck,
     unlocked: int(r.unlocked, 0, ACT1),
@@ -173,6 +174,7 @@ export function openPack(p) {
       cards.push({ id, foil, isNew: false, dup: true, gold: g });
     }
   }
+  p.recent = [...new Set([...cards.filter(c => !c.dup).map(c => c.id), ...p.recent])];
   p.gold = Math.min(999999, p.gold + gold);
   return { cards, gold };
 }

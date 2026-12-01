@@ -1,6 +1,9 @@
+import { validTournament } from './games/conclave-save.js';
+import { validReef } from './games/reef-core.js';
 // Local-only storage. Everything lives in this browser's localStorage; nothing is ever sent anywhere.
 // All data read back (including imported files) is validated and clamped before use.
 import { collectible, copyLimit, profile as cardProfile, mergeSaves as mergeCardSaves } from './games/cards-core.js';
+import { restore as restoreFarm } from './games/farm-core.js';
 import { KNOWN_IDS } from './weekly.js';
 
 const KEY = 'neuroarcade.v1';
@@ -11,7 +14,7 @@ const MAX_SAVE_BYTES = 200000;
 const MAX_IMPORT_BYTES = 1500000;
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 // Extra save keys that are not game IDs. relics_ext mirrors the Relicbound profile for rollback safety.
-const EXTRA_SAVES = ['relics_ext'];
+const EXTRA_SAVES = ['relics_ext','conclave'];
 
 const num = (x, min, max, def) => {
   x = Number(x);
@@ -260,7 +263,7 @@ export const store = {
     try { localStorage.removeItem(SAVE_PREFIX + id); } catch { /* ignore */ }
   },
   exportText() {
-    return JSON.stringify({ app: 'neuro-arcade', format: 1, exported: new Date().toISOString(), data: mem, saves: { relics: this.relicsProfile() } }, null, 1);
+    return JSON.stringify({ app: 'neuro-arcade', format: 1, exported: new Date().toISOString(), data: mem, saves: { relics: this.relicsProfile(), ...Object.fromEntries(['reef','conclave'].map(id=>[id,this.loadGame(id)]).filter(([,v])=>v)), ...(this.loadGame('farm') ? { farm: this.loadGame('farm') } : {}) } }, null, 1);
   },
   // The Relicbound profile as the game sees it (main save merged with its rollback mirror), sanitized.
   relicsProfile() {
@@ -293,6 +296,17 @@ export const store = {
       if (txt.length > MAX_SAVE_BYTES) return bad;
       entries.push([SAVE_PREFIX + 'relics', txt], [SAVE_PREFIX + 'relics_ext', txt]);
     }
+    if (parsed.saves && 'farm' in parsed.saves) {
+      const farm = parsed.saves.farm;
+      if (!record(farm) || !Array.isArray(farm.plots) || !Array.isArray(farm.stock) || !Number.isSafeInteger(farm.coins)) return bad;
+      entries.push([SAVE_PREFIX + 'farm', JSON.stringify(restoreFarm(farm))]);
+    }
+    for (const [id,valid] of [['reef',validReef],['conclave',validTournament]]) {
+      if(parsed.saves && id in parsed.saves){
+        if(!valid(parsed.saves[id]))return bad;
+        entries.push([SAVE_PREFIX+id,JSON.stringify(parsed.saves[id])]);
+      }
+    }
     entries.push([KEY, JSON.stringify(next)]);
     const previous = [];
     try {
@@ -313,8 +327,10 @@ export const store = {
       }
       return { ok: false, error: 'Restore failed. Your previous progress was kept. Check available storage.' };
     }
+    for(const id of ['reef','conclave'])if(parsed.saves?.[id])gameMem.delete(id);
     mem = next;
-    if (entries.length > 1) {
+    if (parsed.saves?.farm) gameMem.delete('farm');
+    if (parsed.saves?.relics) {
       gameMem.delete('relics');
       gameMem.delete('relics_ext');
     }

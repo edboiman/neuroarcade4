@@ -1,5 +1,6 @@
 // Relicbound UI. Rules live in cards-core.js; this file only draws and routes taps.
 // Saves after every action, so a duel survives the app being closed and resumes exactly where it stopped.
+import { conclave } from './conclave.js';
 import { h, fill, toast, haptic } from '../ui.js';
 import * as R from './cards-core.js';
 import { artDefs, cardArt, portrait, crest, rarityColor, aspectColor } from './cards-art.js';
@@ -42,6 +43,7 @@ export function mount(root, ctx) {
   let realm = 0;
   let heroic = false;
   let tab = 'collection';
+  let sort = 'cost';
   let searchTerm = '';
   let filter = { owned: 'all', aspect: 'all', rarity: 'all', type: 'all' };
   let ui = { sel: null, msg: '', log: false, overlay: null };
@@ -137,6 +139,7 @@ export function mount(root, ctx) {
         btn('Resume', () => enterDuel(), 'btn primary')) : null,
       h('div', { class: 'arc-actions' },
         btn(`Deck · ${p.deck.length}/20`, () => { tab = 'deck'; go('collection'); }, 'btn primary'),
+        btn('Relic Conclave',()=>{view='conclave';conclave(screen,store,()=>go('home'));}),
         btn('Collection', () => { tab = 'collection'; go('collection'); }, 'btn'),
         btn(p.packs ? `Open packs (${p.packs})` : 'Packs', () => go('packs'), 'btn' + (p.packs ? ' glow' : '')),
         btn('Field guide', () => go('guide'))),
@@ -194,6 +197,7 @@ export function mount(root, ctx) {
   // ---------- collection and deck ----------
   function matches(c) {
     if (filter.owned === 'owned' && !p.owned[c.id]) return false;
+    if (filter.owned === 'recent' && !p.recent.includes(c.id)) return false;
     if (filter.owned === 'missing' && p.owned[c.id]) return false;
     if (filter.aspect !== 'all' && c.aspect !== filter.aspect) return false;
     if (filter.rarity !== 'all' && c.rarity !== filter.rarity) return false;
@@ -239,10 +243,13 @@ export function mount(root, ctx) {
     render();
   }
   function collectionView() {
-    const shown = R.ALL.filter(matches).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+    const recentRank = new Map(p.recent.map((id, i) => [id, i]));
+    const shown = R.ALL.filter(matches).sort((a, b) =>
+      (sort === 'recent' ? (recentRank.get(a.id) ?? Infinity) - (recentRank.get(b.id) ?? Infinity) : 0) ||
+      (sort === 'theme' ? a.aspect.localeCompare(b.aspect) : 0) || a.cost - b.cost || a.name.localeCompare(b.name));
     const byAspect = Object.keys(R.ASPECTS).map((a) => `${R.ASPECTS[a].name} ${R.ALL.filter((c) => c.aspect === a && p.owned[c.id]).length}/${R.ALL.filter((c) => c.aspect === a).length}`);
     const tabs = h('div', { class: 'rb-tabs', role: 'tablist' },
-      btn('Collection', () => { tab = 'collection'; render(); }, 'btn' + (tab === 'collection' ? ' primary' : '')),
+        btn('Collection', () => { tab = 'collection'; render(); }, 'btn' + (tab === 'collection' ? ' primary' : '')),
       btn(`Deck ${p.deck.length}/20`, () => { tab = 'deck'; render(); }, 'btn' + (tab === 'deck' ? ' primary' : '')));
     const results = h('div', {class: 'rb-search-results'});
     function updateCards() {
@@ -257,7 +264,9 @@ export function mount(root, ctx) {
     const body = tab === 'deck' ? deckBody() : h('div', null,
       h('p', { class: 'fine' }, `Discovered ${R.discovered(p)}/${R.ALL.length} · ${byAspect.join(' · ')}`),
       h('input', { type: 'search', class: 'rb-search', value: searchTerm, placeholder: 'Search cards or effects', 'aria-label': 'Search cards or effects', oninput: e => { searchTerm = e.target.value; updateCards(); } }),
-      chips('owned', [['all', 'All'], ['owned', 'Owned'], ['missing', 'Missing']]),
+      h('label', null, 'Sort cards ', h('select', { onchange: e => { sort = e.target.value; render(); } },
+        [['cost','Mana cost'],['recent','Latest pack pulls'],['theme','Aspect, then mana']].map(([value,name]) => h('option',{value,selected:sort === value},name)))),
+      chips('owned', [['all', 'All'], ['owned', 'Owned'], ['missing', 'Missing'], ['recent', 'Pack pulls']]),
       chips('aspect', [['all', 'Every aspect'], ...Object.entries(R.ASPECTS).map(([k, a]) => [k, a.name])]),
       chips('rarity', [['all', 'Any rarity'], ...R.RARITIES.map((r) => [r, r])]),
       chips('type', [['all', 'Minions & spells'], ['unit', 'Minions'], ['spell', 'Spells']]),
@@ -519,11 +528,22 @@ export function mount(root, ctx) {
     return h('div', { class: 'rhero' + (enemy ? ' enemy' : ' ally') + (targetable ? ' targetable' : '') },
       h('button', { type: 'button', class: 'rh-main', 'data-fx': 'h' + s, onclick: () => tapHero(enemy), 'aria-label': `${enemy ? boss.name : 'You'}: ${p0.hp} health${p0.armor ? `, ${p0.armor} armor` : ''}${targetable ? ', can be targeted' : ''}` },
         h('span', { class: 'rh-crest' }, crest(enemy ? boss.aspect : 'radiant', enemy ? HERO_MOTIF[boss.aspect] : 'star', enemy ? boss.reward : null)),
-        h('span', { class: 'rh-info' }, h('strong', null, enemy ? boss.name : 'You'), h('small', null, `◆ ${p0.mana}/${p0.maxMana} · ${p0.hand.length} in hand · ${p0.deck.length} in deck`)),
+        h('span', { class: 'rh-info' }, h('strong', null, enemy ? boss.name : 'You'), h('small', null, `Mana ${p0.mana}/${p0.maxMana} · ${p0.hand.length} in hand · ${p0.deck.length} in deck`)),
         h('span', { class: 'rh-life' }, p0.armor ? h('b', { class: 'rh-armor' }, '⛨' + p0.armor) : null, h('b', { class: 'rh-hp' + (p0.hp <= 10 ? ' low' : '') }, '♥' + Math.max(0, p0.hp)))),
       pw ? (enemy
         ? h('span', { class: 'rh-power' + (p0.powerUsed ? ' used' : '') }, `${pw.name} (${pw.cost})`)
         : h('button', { type: 'button', class: 'rh-power btn' + (ui.sel?.kind === 'power' ? ' selected' : '') + (powerInfo.ok ? ' ok' : ''), onclick: tapPower, disabled: g.turn !== 0, 'aria-label': `Hero power ${pw.name}, ${pw.cost} mana: ${R.powerText(pw)}` }, `${pw.name} (${pw.cost})`)) : null);
+  }
+  function abilityButton(c) {
+    return btn('Read abilities', () => {
+      const terms = Object.values(c.on || {}).flat().map(effect => R.TERMS[effect.do]).filter(Boolean);
+      ui.overlay = h('div', {class:'rb-overlay',role:'dialog','aria-modal':'true','aria-label':c.name},
+        h('div',{class:'rb-sheet'},h('h2',null,c.name),h('strong',null,`${c.cost} mana · ${c.rarity} · ${typeLine(c)}`),
+          h('p',null,R.rulesText(c) || 'This minion uses its printed attack and health.'),
+          h('ul',{class:'rb-gloss'},[...kwGloss(c), ...new Set(terms.map(t => t.name + ' — ' + t.text))].map(t => h('li',null,t))),
+          btn('Back to duel',()=>{ui.overlay=null;render();},'btn primary')));
+      render();
+    });
   }
   function detailEl() {
     const g = G();
@@ -542,7 +562,7 @@ export function mount(root, ctx) {
         h('strong', null, `${c.name} · ${c.cost} mana${c.type === 'unit' ? ` · ${c.atk}/${c.hp}` : ''}`),
         h('small', null, (R.rulesText(c) || 'No special text.') + (sp ? ` (Spellpower +${sp} active)` : '')),
         h('div', { class: 'rb-detail-actions' },
-          g.turn !== 0 ? h('em', null, 'Wait for your turn.') : !info.ok ? h('em', null, info.why || 'Cannot play now.') : info.needsTarget ? h('em', null, 'Tap a highlighted target.') : btn('Play', () => act(R.play(g, 0, sel.index)), 'btn primary'),
+          abilityButton(c), g.turn !== 0 ? h('em', null, 'Wait for your turn.') : !info.ok ? h('em', null, info.why || 'Cannot play now.') : info.needsTarget ? h('em', null, 'Tap a highlighted target.') : btn('Play', () => act(R.play(g, 0, sel.index)), 'btn primary'),
           btn('Cancel', () => { ui.sel = null; render(); })));
     }
     if (sel.kind === 'power') {
@@ -555,7 +575,7 @@ export function mount(root, ctx) {
     if (!f) { ui.sel = null; return detailEl(); }
     const c = R.CATALOG[f.id];
     return h('div', { class: 'rb-detail sel' }, h('strong', null, `${c.name} · ${f.atk}/${f.hp}`), h('small', null, R.rulesText(c) || 'No special text.'),
-      h('div', { class: 'rb-detail-actions' }, h('em', null, sel.kind === 'unit' ? 'Tap a highlighted enemy to attack.' : ''), btn('Close', () => { ui.sel = null; render(); })));
+      h('div', { class: 'rb-detail-actions' }, abilityButton(c), h('em', null, sel.kind === 'unit' ? 'Tap a highlighted enemy to attack.' : ''), btn('Close', () => { ui.sel = null; render(); })));
   }
   function mulliganEl() {
     const g = G();

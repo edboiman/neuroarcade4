@@ -120,10 +120,11 @@ function painted(id, cssClass, ratio) {
   if (!pos) return null;
   const cell = 256;
   const height = cell / ratio;
-  const x = pos.cell % 5 * cell;
-  const y = Math.floor(pos.cell / 5) * cell + (cell - height) / 2;
+  const cols=pos.sheet===9?4:5;
+  const x = pos.cell % cols * cell;
+  const y = Math.floor(pos.cell / cols) * cell + (cell - height) / 2;
   return s('svg', { class: cssClass, viewBox: [x, y, cell, height].join(' '), preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' },
-    s('image', { href: './art/cards/plate-' + pos.sheet + '.webp', width: cell * 5, height: cell * 4 }));
+    s('image', { href: './art/cards/plate-' + pos.sheet + '.webp', width: cell * cols, height: cell * (pos.sheet===9?7:4) }));
 }
 
 // Full illustration for a card art window (viewBox 100 x 70).

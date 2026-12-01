@@ -2,8 +2,8 @@
 // (goals and stars sit on a real trajectory). Every level stores a solution `sol` that the tests replay;
 // tools/orbit-solve.mjs reports how rare solutions are. Coordinates: 360 x 480, y down.
 export const SECTORS = [
-  { name: 'Launch Bay', text: 'Learn the arc: bumpers, hazards, portals and stars. The flight path is shown.' },
-  { name: 'Gravity Garden', text: 'Wells pull, repulsors push, and you set switches before you launch. The path preview is short.' },
+  { name: 'Launch Bay', text: 'Learn the arc: bumpers, hazards, portals and stars. Predict the flight before launch.' },
+  { name: 'Gravity Garden', text: 'Wells pull, repulsors push, and you set switches before you launch. Experiment with the switch positions.' },
   { name: 'Dark Orbit', text: 'Deep space and blind shots. Picture the whole flight before you commit.' },
 ];
 export const LEVELS = [
